@@ -1,0 +1,88 @@
+name: aveniq-salonos
+
+services:
+  # ──────────────────────────────────────────────
+  # 1. Local Database (PostgreSQL 16 Alpine)
+  # Matches local-cafe: internal Docker network only (no host port exposure)
+  # ──────────────────────────────────────────────
+  db:
+    image: postgres:16-alpine
+    container_name: aveniq_salonos_db
+    restart: unless-stopped
+    shm_size: 256m
+    command:
+      - postgres
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - effective_cache_size=512MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - max_connections=40
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER must be set in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB must be set in .env}
+    volumes:
+      - salonos_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # ──────────────────────────────────────────────
+  # 2. AVENIQ SalonOS Web App (Next.js Standalone)
+  # Bound to localhost:3002 for Cloudflare Tunnel (matching local-cafe & wacrm)
+  # ──────────────────────────────────────────────
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: aveniq_salonos_app
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      SEED_SAMPLE_DATA: ${SEED_SAMPLE_DATA:-true}
+      SEED_OWNER_EMAIL: ${SEED_OWNER_EMAIL:-}
+      SEED_OWNER_PASSWORD: ${SEED_OWNER_PASSWORD:-}
+      SEED_OWNER_NAME: ${SEED_OWNER_NAME:-Salon Owner}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-none}
+    ports:
+      - "127.0.0.1:3002:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3000/api/health', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+
+  # ──────────────────────────────────────────────
+  # 3. Optional Cloudflare Tunnel for Public HTTPS
+  # Activated with: docker compose --profile tunnel up -d
+  # ──────────────────────────────────────────────
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    container_name: aveniq_salonos_tunnel
+    restart: unless-stopped
+    profiles:
+      - tunnel
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  salonos_pgdata:
+    name: salonos_pgdata

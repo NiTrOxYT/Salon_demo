@@ -1,0 +1,125 @@
+import type { Permission } from "@/config/permissions.config";
+
+export type NavIconKey =
+  | "layout-dashboard"
+  | "sparkles"
+  | "settings"
+  | "calendar"
+  | "users"
+  | "receipt"
+  | "user-cog"
+  | "package"
+  | "wallet"
+  | "crown"
+  | "bar-chart-3"
+  | "globe";
+
+export interface NavItem {
+  label: string;
+  href: string;
+  icon: NavIconKey;
+  permission?: Permission;
+  phase: 1 | 2 | 3 | 4 | 5;
+  implemented: boolean;
+}
+
+export const ACTIVE_NAV_ITEMS: NavItem[] = [
+  {
+    label: "Dashboard",
+    href: "/dashboard",
+    icon: "layout-dashboard",
+    permission: "dashboard:view",
+    phase: 1,
+    implemented: true,
+  },
+  {
+    label: "Appointments",
+    href: "/appointments",
+    icon: "calendar",
+    permission: "appointments:view_all",
+    phase: 2,
+    implemented: true,
+  },
+  {
+    label: "Customers",
+    href: "/customers",
+    icon: "users",
+    permission: "customers:view",
+    phase: 2,
+    implemented: true,
+  },
+  {
+    label: "POS & Billing",
+    href: "/billing",
+    icon: "receipt",
+    permission: "billing:view",
+    phase: 3,
+    implemented: true,
+  },
+  {
+    label: "Employees",
+    href: "/employees",
+    icon: "user-cog",
+    permission: "employees:view",
+    phase: 3,
+    implemented: true,
+  },
+  {
+    label: "Services",
+    href: "/services",
+    icon: "sparkles",
+    permission: "services:view",
+    phase: 1,
+    implemented: true,
+  },
+  {
+    label: "Salon Settings",
+    href: "/settings",
+    icon: "settings",
+    permission: "settings:view",
+    phase: 1,
+    implemented: true,
+  },
+];
+
+export const UPCOMING_NAV_ITEMS: NavItem[] = [
+  {
+    label: "Inventory",
+    href: "/inventory",
+    icon: "package",
+    permission: "inventory:view",
+    phase: 4,
+    implemented: false,
+  },
+  {
+    label: "Expenses",
+    href: "/expenses",
+    icon: "wallet",
+    permission: "expenses:view",
+    phase: 4,
+    implemented: false,
+  },
+  {
+    label: "Reports",
+    href: "/reports",
+    icon: "bar-chart-3",
+    permission: "reports:view",
+    phase: 4,
+    implemented: false,
+  },
+  {
+    label: "Memberships",
+    href: "/memberships",
+    icon: "crown",
+    permission: "memberships:view",
+    phase: 5,
+    implemented: false,
+  },
+  {
+    label: "Public Booking",
+    href: "/booking",
+    icon: "globe",
+    phase: 5,
+    implemented: false,
+  },
+];
