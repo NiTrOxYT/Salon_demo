@@ -1,7 +1,7 @@
 # AVENIQ SalonOS — Project Status
 
 **Last Updated:** 2026-12-28
-**Active Phase:** Phase 3 — POS, Billing & Employees (Complete)
+**Active Phase:** Phase 6 — Production Readiness (Complete · v1.0.0)
 
 ---
 
@@ -54,11 +54,36 @@ None — Phase 1 foundation is ready pending connection to a live Supabase proje
 - [x] Employees module (`/employees`): profile CRUD, compensation models (`fixed_salary`, `percentage_commission`, `salary_plus_commission`), attendance tracking, performance summaries, and commission approval/payout ledger
 - [x] Unit tests for billing math & commissions (`26/26` passing)
 
-## Pending Features (Future Phases)
+## Completed Features (Phase 4 — Inventory, Expenses & Financial Reports)
 
-- **Phase 4:** Inventory & suppliers, stock movement ledger, Expenses & financial reports
-- **Phase 5:** Public customer booking website, in-app notifications, optional email notifications, Memberships, packages & loyalty wallets
-- **Phase 6:** Full E2E test suite, security/RLS audit, performance tuning, backup verification, production deployment
+- [x] Inventory (`/inventory`): product catalogue, categories, suppliers, cost & retail valuation, low-stock & expiry tracking, and immutable `stock_movements` ledger (purchase, retail sale, service consumption, adjustments, expiry, returns)
+- [x] Expenses (`/expenses`): monthly totals, category & payment-method tracking, vendor & reference recording
+- [x] Financial Reports (`/reports`): payment-method reconciliation, expenses by category, daily operating-profit ledger (explicitly distinguished from audited net profit), and formula-safe CSV export
+- [x] Unit tests for inventory valuation & signed stock movement deltas (`28/28` passing)
+
+## Completed Features (Phase 5 — Customer Experience & Retention)
+
+- [x] Public customer portal (`/booking`, `/menu`, `/stylists`) branded to the salon tenant with real-time slot selection and instant confirmation
+- [x] Rate-limited public APIs (`/api/bookings/availability`, `POST /api/bookings`) with server-side availability re-checks, DB exclusion constraint handling (`23P01`), customer upsert, and automatic in-app notifications
+- [x] Memberships & Loyalty (`/memberships`): plans CRUD, enrollments with calculated expiry & credits, and customer wallet ledger preventing negative balances
+- [x] In-App Notifications (`/notifications`): live alert list with mark-all-read action (WhatsApp excluded)
+- [x] Unit test for sliding-window rate limiter (`29/29` passing)
+
+## Completed Features (Phase 6 — Production Readiness)
+
+- [x] Security headers (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `HSTS`) and `poweredByHeader: false`
+- [x] Automated PostgreSQL backup script (`scripts/backup-db.sh`) with `gzip -t` integrity check & 14-day retention
+- [x] Production smoke-test script (`scripts/smoke-test.sh`) covering public routes, protected redirects, and security headers
+- [x] Database constraint/trigger audit & live backup verification on `100.67.82.44`
+- [x] Production handover checklist (`docs/06-Deployment/production-checklist.md`)
+
+## Pending Features (Future Enhancements)
+
+- Optional Razorpay online payment adapter (`src/integrations/payments/`)
+- Optional email notification provider (`src/integrations/email/`) for password reset and booking confirmations
+- Redis/DB-backed rate limiter if horizontally scaling beyond 1 app container
+- Off-site backup replication and periodic restore drills
+- WhatsApp remains intentionally excluded per business requirements
 
 ---
 
@@ -72,8 +97,6 @@ None — Phase 1 foundation is ready pending connection to a live Supabase proje
 
 ## Next Development Tasks
 
-1. Connect a fresh Supabase project (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`).
-2. Push `00001_initial_schema.sql` and `00002_rls_and_security.sql` and seed dev data.
-3. Create the initial Owner user in Supabase Auth and link via `salon_members`.
-4. Verify live login, dashboard queries, service CRUD, and settings update end-to-end.
-5. Begin **Phase 2 — Appointments & Customer CRM**.
+1. Rotate the Cloudflare Tunnel token and initial owner password in `~/aveniq-salonos/.env`.
+2. Set `SEED_SAMPLE_DATA=false` and remove `SEED_OWNER_PASSWORD` once your real team accounts are configured.
+3. Configure an email provider (`EMAIL_PROVIDER`) when ready for automated password recovery and booking emails.

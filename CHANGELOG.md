@@ -2,6 +2,31 @@
 
 All notable changes to **AVENIQ SalonOS** are documented in this file.
 
+## [1.0.0] — 2026-12-28 (Phase 6 — Production Readiness)
+
+### Added
+- Security headers (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `Strict-Transport-Security`) and disabled `X-Powered-By`.
+- Automated PostgreSQL backup script (`scripts/backup-db.sh`) with `gzip -t` integrity verification and 14-day retention.
+- Live smoke-test suite (`scripts/smoke-test.sh`) verifying all public routes, auth redirects, and security headers.
+- Production readiness checklist (`docs/06-Deployment/production-checklist.md`).
+
+## [0.5.0] — 2026-12-28 (Phase 5 — Public Booking, Memberships & Notifications)
+
+### Added
+- Public salon portal (`/booking`, `/menu`, `/stylists`) with salon-specific branding and live availability booking.
+- Rate-limited public API endpoints (`/api/bookings/availability` and `POST /api/bookings`) with atomic customer upsert, double-booking protection, and automatic in-app notification creation.
+- Memberships & Loyalty (`/memberships`) with plans, enrollments, and customer wallet transaction ledger.
+- In-app Notifications page (`/notifications`) with mark-all-read action (no WhatsApp).
+- Sliding-window rate limiter and unit test.
+
+## [0.4.0] — 2026-12-28 (Phase 4 — Inventory, Expenses & Financial Reports)
+
+### Added
+- Inventory module (`/inventory`) with product catalogue, categories, suppliers, valuation KPIs, low-stock/expiry tracking, and atomic immutable `stock_movements` ledger.
+- Expenses module (`/expenses`) with category tagging, vendor/reference tracking, and monthly totals.
+- Financial Reports (`/reports`) with payment-method reconciliation, expense-by-category breakdown, daily operating profit ledger, and formula-safe CSV export.
+- Unit tests for inventory valuation and stock movement delta calculations.
+
 ## [0.3.0] — 2026-12-28 (Phase 3 — POS, Billing & Employees)
 
 ### Added

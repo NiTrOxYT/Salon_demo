@@ -7,6 +7,11 @@ const PROTECTED_PREFIXES = [
   "/customers",
   "/billing",
   "/employees",
+  "/inventory",
+  "/expenses",
+  "/reports",
+  "/memberships",
+  "/notifications",
   "/services",
   "/settings",
 ];

@@ -12,7 +12,8 @@ export type NavIconKey =
   | "wallet"
   | "crown"
   | "bar-chart-3"
-  | "globe";
+  | "globe"
+  | "bell";
 
 export interface NavItem {
   label: string;
@@ -65,6 +66,52 @@ export const ACTIVE_NAV_ITEMS: NavItem[] = [
     implemented: true,
   },
   {
+    label: "Inventory",
+    href: "/inventory",
+    icon: "package",
+    permission: "inventory:view",
+    phase: 4,
+    implemented: true,
+  },
+  {
+    label: "Expenses",
+    href: "/expenses",
+    icon: "wallet",
+    permission: "expenses:view",
+    phase: 4,
+    implemented: true,
+  },
+  {
+    label: "Reports",
+    href: "/reports",
+    icon: "bar-chart-3",
+    permission: "reports:view",
+    phase: 4,
+    implemented: true,
+  },
+  {
+    label: "Memberships",
+    href: "/memberships",
+    icon: "crown",
+    permission: "memberships:view",
+    phase: 5,
+    implemented: true,
+  },
+  {
+    label: "Notifications",
+    href: "/notifications",
+    icon: "bell",
+    phase: 5,
+    implemented: true,
+  },
+  {
+    label: "Public Booking",
+    href: "/booking",
+    icon: "globe",
+    phase: 5,
+    implemented: true,
+  },
+  {
     label: "Services",
     href: "/services",
     icon: "sparkles",
@@ -82,44 +129,4 @@ export const ACTIVE_NAV_ITEMS: NavItem[] = [
   },
 ];
 
-export const UPCOMING_NAV_ITEMS: NavItem[] = [
-  {
-    label: "Inventory",
-    href: "/inventory",
-    icon: "package",
-    permission: "inventory:view",
-    phase: 4,
-    implemented: false,
-  },
-  {
-    label: "Expenses",
-    href: "/expenses",
-    icon: "wallet",
-    permission: "expenses:view",
-    phase: 4,
-    implemented: false,
-  },
-  {
-    label: "Reports",
-    href: "/reports",
-    icon: "bar-chart-3",
-    permission: "reports:view",
-    phase: 4,
-    implemented: false,
-  },
-  {
-    label: "Memberships",
-    href: "/memberships",
-    icon: "crown",
-    permission: "memberships:view",
-    phase: 5,
-    implemented: false,
-  },
-  {
-    label: "Public Booking",
-    href: "/booking",
-    icon: "globe",
-    phase: 5,
-    implemented: false,
-  },
-];
+export const UPCOMING_NAV_ITEMS: NavItem[] = [];

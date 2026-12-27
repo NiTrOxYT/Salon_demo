@@ -51,6 +51,9 @@ export default function HomePage() {
                 </Link>
               </Button>
               <Button asChild size="lg" variant="outline">
+                <Link href="/booking">Online Booking Portal</Link>
+              </Button>
+              <Button asChild size="lg" variant="ghost">
                 <Link href="/api/health">System Health JSON</Link>
               </Button>
             </div>

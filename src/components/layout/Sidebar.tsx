@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BarChart3,
+  Bell,
   Calendar,
   Crown,
   Globe,
@@ -42,6 +43,7 @@ const ICON_MAP: Record<NavIconKey, React.ComponentType<{ className?: string }>> 
   crown: Crown,
   "bar-chart-3": BarChart3,
   globe: Globe,
+  bell: Bell,
 };
 
 interface SidebarProps {
@@ -108,7 +110,7 @@ export function Sidebar({
       >
         <div>
           <p className="mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-coffee">
-            Workspace · Phase 3
+            Workspace · Phase 5
           </p>
           <ul className="space-y-0.5">
             {visibleActiveItems.map((item) => {
