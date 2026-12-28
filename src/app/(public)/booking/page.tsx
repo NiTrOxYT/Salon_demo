@@ -52,10 +52,7 @@ export default async function PublicBookingPage() {
   return (
     <div className="space-y-8">
       <div className="max-w-2xl space-y-2">
-        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-caramel">
-          Online Booking
-        </p>
-        <h1 className="font-serif text-4xl sm:text-5xl font-semibold leading-tight text-deep-espresso">
+        <h1 className="font-serif text-4xl sm:text-5xl font-medium leading-[1.06] tracking-[-0.025em] text-deep-espresso">
           Reserve your moment at {salon.name}.
         </h1>
         <p className="text-sm text-muted-coffee">

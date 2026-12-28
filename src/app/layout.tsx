@@ -1,19 +1,31 @@
 import type { Metadata } from "next";
-import { Cormorant_Garamond, Plus_Jakarta_Sans } from "next/font/google";
+import {
+  Archivo,
+  Hanken_Grotesk,
+  IBM_Plex_Mono,
+} from "next/font/google";
 import { APP_CONFIG } from "@/config/app.config";
 import "./globals.css";
 
-const plusJakartaSans = Plus_Jakarta_Sans({
+const hankenGrotesk = Hanken_Grotesk({
   subsets: ["latin"],
-  variable: "--font-jakarta",
-  weight: ["400", "500", "600", "700"],
+  variable: "--font-hanken",
+  weight: "variable",
   display: "swap",
 });
 
-const cormorantGaramond = Cormorant_Garamond({
+const archivo = Archivo({
   subsets: ["latin"],
-  variable: "--font-cormorant",
-  weight: ["500", "600", "700"],
+  variable: "--font-archivo",
+  weight: "variable",
+  axes: ["wdth"],
+  display: "swap",
+});
+
+const ibmPlexMono = IBM_Plex_Mono({
+  subsets: ["latin"],
+  variable: "--font-plex-mono",
+  weight: ["400", "500"],
   display: "swap",
 });
 
@@ -33,7 +45,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${plusJakartaSans.variable} ${cormorantGaramond.variable}`}
+      className={`${hankenGrotesk.variable} ${archivo.variable} ${ibmPlexMono.variable}`}
     >
       <body className="font-sans antialiased bg-ivory text-deep-espresso">
         {children}

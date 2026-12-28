@@ -14,10 +14,7 @@ export default async function InventoryPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-caramel">
-          Stock &amp; Suppliers
-        </p>
-        <h1 className="mt-1 font-serif text-3xl sm:text-4xl font-semibold text-deep-espresso leading-tight">
+        <h1 className="font-serif text-3xl sm:text-4xl font-medium tracking-[-0.02em] text-deep-espresso leading-tight">
           Inventory
         </h1>
         <p className="mt-1 text-xs text-muted-coffee">

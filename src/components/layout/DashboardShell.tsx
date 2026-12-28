@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { Menu } from "lucide-react";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { BrandMark } from "@/components/shared/BrandMark";
+import { WorkspaceMotion } from "@/components/motion/MotionPrimitives";
 import type { AuthenticatedSession } from "@/types/common.types";
 
 interface DashboardShellProps {
@@ -12,6 +14,7 @@ interface DashboardShellProps {
 }
 
 export function DashboardShell({ session, children }: DashboardShellProps) {
+  const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -27,7 +30,7 @@ export function DashboardShell({ session, children }: DashboardShellProps) {
   }, [mobileMenuOpen]);
 
   return (
-    <div className="min-h-dvh bg-ivory">
+    <div className="min-h-dvh bg-ivory overflow-x-clip">
       <Sidebar
         salonName={session.salonName}
         branchName={session.branchName}
@@ -44,7 +47,7 @@ export function DashboardShell({ session, children }: DashboardShellProps) {
           onClick={() => setMobileMenuOpen(true)}
           aria-label="Open navigation menu"
           aria-expanded={mobileMenuOpen}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-warm-white text-deep-espresso hover:bg-soft-oat cursor-pointer"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] border border-border bg-warm-white text-deep-espresso hover:bg-soft-oat cursor-pointer"
         >
           <Menu className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -53,9 +56,9 @@ export function DashboardShell({ session, children }: DashboardShellProps) {
       </header>
 
       {/* Main Content Area */}
-      <main className="lg:pl-64">
-        <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-          {children}
+      <main className="lg:pl-64 min-w-0">
+        <div className="mx-auto max-w-[1380px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+          <WorkspaceMotion routeKey={pathname}>{children}</WorkspaceMotion>
         </div>
       </main>
     </div>

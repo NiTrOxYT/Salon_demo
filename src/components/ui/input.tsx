@@ -9,7 +9,7 @@ export const Input = React.forwardRef<
     ref={ref}
     type={type}
     className={cn(
-      "flex min-h-[42px] w-full rounded-[var(--radius-control)] border border-border-strong bg-warm-white px-3.5 py-2 text-[max(1rem,0.875rem)] sm:text-sm text-deep-espresso placeholder:text-muted-coffee/65 transition-colors focus:border-caramel focus:outline-none disabled:cursor-not-allowed disabled:opacity-55",
+      "flex min-h-[42px] w-full rounded-[var(--radius-control)] border border-border-strong bg-warm-white px-3.5 py-2 text-[max(1rem,0.875rem)] sm:text-sm text-deep-espresso placeholder:text-muted-coffee/65 transition-[border-color,background-color] duration-150 focus:border-caramel focus:outline-none disabled:cursor-not-allowed disabled:opacity-55",
       className,
     )}
     {...props}
@@ -24,7 +24,7 @@ export const Textarea = React.forwardRef<
   <textarea
     ref={ref}
     className={cn(
-      "flex min-h-[88px] w-full rounded-[var(--radius-control)] border border-border-strong bg-warm-white px-3.5 py-2.5 text-sm text-deep-espresso placeholder:text-muted-coffee/65 transition-colors focus:border-caramel focus:outline-none disabled:cursor-not-allowed disabled:opacity-55 resize-y",
+      "flex min-h-[88px] w-full rounded-[var(--radius-control)] border border-border-strong bg-warm-white px-3.5 py-2.5 text-sm text-deep-espresso placeholder:text-muted-coffee/65 transition-[border-color,background-color] duration-150 focus:border-caramel focus:outline-none disabled:cursor-not-allowed disabled:opacity-55 resize-y",
       className,
     )}
     {...props}
@@ -39,7 +39,7 @@ export const Select = React.forwardRef<
   <select
     ref={ref}
     className={cn(
-      "flex min-h-[42px] w-full rounded-[var(--radius-control)] border border-border-strong bg-warm-white px-3 py-2 text-sm text-deep-espresso transition-colors focus:border-caramel focus:outline-none disabled:cursor-not-allowed disabled:opacity-55",
+      "flex min-h-[42px] w-full rounded-[var(--radius-control)] border border-border-strong bg-warm-white px-3 py-2 text-sm text-deep-espresso transition-[border-color,background-color] duration-150 focus:border-caramel focus:outline-none disabled:cursor-not-allowed disabled:opacity-55",
       className,
     )}
     {...props}

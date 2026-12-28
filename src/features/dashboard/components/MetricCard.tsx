@@ -11,10 +11,10 @@ interface MetricCardProps {
 }
 
 const toneClasses: Record<NonNullable<MetricCardProps["tone"]>, string> = {
-  default: "bg-soft-oat text-deep-espresso",
-  caramel: "bg-[#F5E9E0] text-caramel",
-  sage: "bg-success-soft text-[#536044]",
-  warning: "bg-warning-soft text-[#8A5D24]",
+  default: "bg-soft-oat/80 text-deep-espresso",
+  caramel: "bg-[#F5EAE1] text-[#835035]",
+  sage: "bg-success-soft text-[#465339]",
+  warning: "bg-warning-soft text-[#7B521F]",
   danger: "bg-danger-soft text-danger",
 };
 
@@ -26,13 +26,11 @@ export function MetricCard({
   tone = "default",
 }: MetricCardProps) {
   return (
-    <Card className="p-4 transition-colors hover:border-border-strong">
+    <Card className="p-4 transition-colors duration-150 hover:border-border-strong">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-muted-coffee">
-            {label}
-          </p>
-          <p className="mt-1.5 font-serif text-2xl sm:text-[26px] font-semibold leading-none text-deep-espresso tabular-nums">
+          <p className="text-xs font-medium text-muted-coffee">{label}</p>
+          <p className="mt-1.5 font-serif text-[28px] font-medium leading-none tracking-[-0.02em] text-deep-espresso tabular-nums">
             {value}
           </p>
           {hint ? (
@@ -43,11 +41,11 @@ export function MetricCard({
         </div>
         <span
           className={cn(
-            "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl",
+            "flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px]",
             toneClasses[tone],
           )}
         >
-          <Icon className="h-4 w-4" aria-hidden="true" />
+          <Icon className="h-[17px] w-[17px]" aria-hidden="true" />
         </span>
       </div>
     </Card>

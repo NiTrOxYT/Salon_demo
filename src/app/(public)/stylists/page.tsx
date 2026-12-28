@@ -31,10 +31,9 @@ export default async function PublicStylistsPage() {
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-caramel">
-            Our Team
-          </p>
-          <h1 className="font-serif text-4xl font-semibold">Meet the Stylists</h1>
+          <h1 className="font-serif text-4xl font-medium tracking-[-0.02em] text-deep-espresso">
+            Meet the stylists
+          </h1>
         </div>
         <Button asChild>
           <Link href="/booking">Book a Stylist</Link>

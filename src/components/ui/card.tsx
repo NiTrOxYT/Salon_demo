@@ -8,7 +8,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "rounded-[var(--radius-card)] border border-border bg-warm-white shadow-[var(--shadow-soft)]",
+        "rounded-[var(--radius-card)] border border-border bg-warm-white",
         className,
       )}
       {...props}
@@ -35,7 +35,7 @@ export function CardTitle({
   return (
     <h3
       className={cn(
-        "text-base font-semibold tracking-tight text-deep-espresso",
+        "text-[15px] font-semibold tracking-[-0.01em] text-deep-espresso",
         className,
       )}
       {...props}

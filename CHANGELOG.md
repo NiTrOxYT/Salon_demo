@@ -2,6 +2,34 @@
 
 All notable changes to **AVENIQ SalonOS** are documented in this file.
 
+## [1.2.0] — 2026-12-28 (Multi-Layer Parallax Landing Screen & Bold Grotesk Direction)
+
+### Added
+- Integrated `src/components/ui/parallax-scrolling.tsx` (GSAP `ScrollTrigger` + `lenis` smooth scroll on desktop, native momentum on mobile, `prefers-reduced-motion` guard) showing only the bold salon name and layered visuals on Frame 0 before revealing the rest on scroll.
+- Added 5 bespoke high-contrast editorial photographs in `public/images/` (`parallax-portrait.jpg`, `card-haircut.jpg`, `card-grooming.jpg`, `card-skincare.jpg`, `card-styling.jpg`).
+- Added `lenis` smooth scrolling dependency.
+
+### Changed
+- Switched display typography to variable `Archivo` (`axes: ["wdth"]`, heavy tight grotesque) paired with variable `Hanken Grotesk` body typography.
+- Updated `/` with alabaster (`#F4F2ED`), deep obsidian (`#14110F`), and signal terracotta (`#E25A2B`) visual hierarchy: multi-layer parallax hero, 4-up dark photo service cards, asymmetric space split, kinetic horizontal `EXPERIENCE` band, sticky live menu ledger, dark stylists directory, and dark closing CTA frame.
+
+### Removed
+- Removed unused `src/components/salon-site/SalonScrollHero.tsx`.
+
+## [1.1.0] — 2026-12-28 (Editorial Polish & One-Page Salon Website)
+
+### Added
+- One-page 5-star luxury salon homepage (`/`) backed live by PostgreSQL (`services`, `service_categories`, `employees`, `salons`, `branches`).
+- Scroll Media Expansion Hero (`src/components/salon-site/SalonScrollHero.tsx`) with GSAP `ScrollTrigger` pinned `clip-path` aperture expansion on desktop, dynamic overlap-free inset math, concentric mobile frame, and `prefers-reduced-motion` guard.
+- `SalonEditorialMotion` (`src/components/salon-site/SalonEditorialMotion.tsx`) providing batched reveals and desktop `yPercent` parallax.
+- Bespoke editorial salon photography in `public/images/` (`hero-studio.jpg`, `ritual-hair.jpg`, `ritual-facial.jpg`, `ritual-lounge.jpg`).
+- Concentric border-radius CSS tokens (`--radius-outer`, `--radius-card`, `--radius-inner`, `--radius-control`, `--radius-chip`), `Cormorant Garamond` / `Plus Jakarta Sans` / `IBM Plex Mono` typography, and compositor-only GSAP motion primitives (`src/components/motion/MotionPrimitives.tsx`).
+
+### Changed
+- Upgraded typography from `Cormorant Garamond` + `Plus Jakarta Sans` to variable optical-size `Bodoni Moda` (`opsz`) + `Hanken Grotesk` (`font-synthesis: none`) across the app.
+- Re-architected the one-page homepage (`/`) from centered split-blocks into an asymmetric magazine masthead + wide expanding concentric gallery hero (`SalonScrollHero.tsx`), hairline studio facts bar, sticky `Menu` index with printed rate-card rows, 3-photo asymmetric editorial spread (`The space`), full-bleed deep espresso contrast band (`#231C17`), hairline `Stylists` directory (`01..N`), and oversized closing masthead footer.
+- Removed `transition-all`, uppercase tracked eyebrows, AI-cliché copy, and visual clutter across public, auth, and dashboard views while preserving existing business workflows.
+
 ## [1.0.0] — 2026-12-28 (Phase 6 — Production Readiness)
 
 ### Added

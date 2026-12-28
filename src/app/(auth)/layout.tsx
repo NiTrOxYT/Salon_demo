@@ -11,10 +11,7 @@ export default function AuthLayout({
       <aside className="hidden lg:flex flex-col justify-between bg-soft-oat/75 border-r border-border p-10 xl:p-14">
         <BrandMark />
         <div className="max-w-md space-y-5">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-caramel">
-            Premium Salon Operating System
-          </p>
-          <h1 className="font-serif text-4xl xl:text-5xl font-semibold leading-[1.1] text-deep-espresso">
+          <h1 className="font-serif text-4xl xl:text-5xl font-medium leading-[1.06] tracking-[-0.025em] text-deep-espresso">
             Quiet precision for every chair, guest, and invoice.
           </h1>
           <p className="text-sm leading-relaxed text-muted-coffee">
@@ -23,10 +20,10 @@ export default function AuthLayout({
             multi-tenant workspace.
           </p>
         </div>
-        <div className="flex items-center gap-6 border-t border-border/80 pt-6 text-xs text-muted-coffee">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-border/80 pt-6 text-xs text-muted-coffee">
           <span>Tenant-isolated PostgreSQL</span>
-          <span>Role-based security</span>
-          <span>Phase 1 Foundation</span>
+          <span>Role-based access control</span>
+          <span>DB-backed sessions</span>
         </div>
       </aside>
 

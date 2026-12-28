@@ -62,16 +62,14 @@ export default async function DashboardPage({
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-caramel">
-            {session.salonName}
-            {session.branchName ? ` · ${session.branchName}` : ""}
-          </p>
-          <h1 className="mt-1 font-serif text-3xl sm:text-4xl font-semibold text-deep-espresso leading-tight">
+          <h1 className="font-serif text-3xl sm:text-4xl font-medium tracking-[-0.02em] text-deep-espresso leading-tight">
             Owner Overview
           </h1>
           <p className="mt-1 text-xs text-muted-coffee">
-            Live database figures for <strong className="text-deep-espresso">{range.label}</strong>.
-            Booked, invoiced, collected, refunds, and balances are tracked separately.
+            {session.salonName}
+            {session.branchName ? ` (${session.branchName})` : ""} — live figures for{" "}
+            <strong className="text-deep-espresso">{range.label}</strong>. Booked,
+            invoiced, collected, refunds, and balances are tracked separately.
           </p>
         </div>
 
