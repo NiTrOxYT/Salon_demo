@@ -3,6 +3,7 @@ import {
   Archivo,
   Hanken_Grotesk,
   IBM_Plex_Mono,
+  Schibsted_Grotesk,
 } from "next/font/google";
 import { APP_CONFIG } from "@/config/app.config";
 import "./globals.css";
@@ -10,6 +11,13 @@ import "./globals.css";
 const hankenGrotesk = Hanken_Grotesk({
   subsets: ["latin"],
   variable: "--font-hanken",
+  weight: "variable",
+  display: "swap",
+});
+
+const schibstedGrotesk = Schibsted_Grotesk({
+  subsets: ["latin"],
+  variable: "--font-schibsted",
   weight: "variable",
   display: "swap",
 });
@@ -45,7 +53,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${hankenGrotesk.variable} ${archivo.variable} ${ibmPlexMono.variable}`}
+      className={`${hankenGrotesk.variable} ${schibstedGrotesk.variable} ${archivo.variable} ${ibmPlexMono.variable}`}
     >
       <body className="font-sans antialiased bg-ivory text-deep-espresso">
         {children}

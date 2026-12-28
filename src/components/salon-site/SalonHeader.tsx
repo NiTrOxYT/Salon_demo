@@ -11,6 +11,7 @@ interface SalonHeaderProps {
 /**
  * Transparent over the full-bleed parallax hero at scroll 0,
  * transitioning cleanly to translucent obsidian on scroll so nav links stay crisp on every band.
+ * Shows only the salon emblem WebP mark on the top-left (zero text underneath).
  */
 export function SalonHeader({ salonName }: SalonHeaderProps) {
   const [scrolled, setScrolled] = useState(false);
@@ -30,14 +31,23 @@ export function SalonHeader({ salonName }: SalonHeaderProps) {
           : "bg-transparent"
       }`}
     >
-      <div className="mx-auto flex h-[72px] max-w-[1440px] items-center justify-between gap-4 px-5 sm:px-10 lg:px-16">
-        <a href="#top" className="flex items-center gap-2.5 min-w-0">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--color-signal-terracotta)] font-display text-sm font-black text-warm-white">
-            {salonName.charAt(0).toUpperCase()}
-          </span>
-          <span className="font-display text-[15px] sm:text-[16px] font-extrabold tracking-[-0.02em] text-warm-white truncate">
-            {salonName}
-          </span>
+      <div className="flex h-[76px] w-full items-center justify-between gap-4 px-5 sm:px-8 lg:px-10">
+        <a
+          href="#top"
+          aria-label={salonName}
+          title={salonName}
+          className="inline-flex h-12 w-12 shrink-0 items-center justify-center hover:opacity-85 transition-opacity"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/salon-mark-light.webp"
+            alt={salonName}
+            width={44}
+            height={44}
+            loading="eager"
+            fetchPriority="high"
+            className="h-11 w-11 object-contain"
+          />
         </a>
 
         <nav

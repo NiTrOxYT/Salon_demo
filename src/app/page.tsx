@@ -6,6 +6,7 @@ import { formatCurrency, formatDuration } from "@/lib/formatting/currency";
 import { ParallaxComponent } from "@/components/ui/parallax-scrolling";
 import { SalonEditorialMotion } from "@/components/salon-site/SalonEditorialMotion";
 import { SalonHeader } from "@/components/salon-site/SalonHeader";
+import { ScrollProgressRail } from "@/components/motion/MotionPrimitives";
 
 export const dynamic = "force-dynamic";
 
@@ -26,32 +27,32 @@ interface PublicStylistRow {
 }
 
 const CARD_IMAGES = [
-  "/images/card-haircut.jpg",
-  "/images/card-grooming.jpg",
-  "/images/card-skincare.jpg",
-  "/images/card-styling.jpg",
+  "/images/card-haircut.webp",
+  "/images/card-grooming.webp",
+  "/images/card-skincare.webp",
+  "/images/card-styling.webp",
 ];
 
 const FEATURE_SHOWCASE_CARDS = [
   {
     title: "Haircuts & Styling",
     subtitle: "Precision cuts, finishes, and texture care.",
-    image: "/images/card-haircut.jpg",
+    image: "/images/card-haircut.webp",
   },
   {
     title: "Grooming & Shave",
     subtitle: "Hot towel rituals and crisp beard shaping.",
-    image: "/images/card-grooming.jpg",
+    image: "/images/card-grooming.webp",
   },
   {
     title: "Skin & Facial Care",
     subtitle: "Botanical oils and targeted facial treatments.",
-    image: "/images/card-skincare.jpg",
+    image: "/images/card-skincare.webp",
   },
   {
     title: "Blowdry & Finish",
     subtitle: "Gloss, smoothing, and event-ready styling.",
-    image: "/images/card-styling.jpg",
+    image: "/images/card-styling.webp",
   },
 ];
 
@@ -129,7 +130,8 @@ export default async function SalonHomePage() {
         }));
 
   return (
-    <div className="min-h-dvh bg-[var(--color-alabaster)] text-[var(--color-obsidian-espresso)] overflow-x-clip">
+    <div className="min-h-dvh bg-[var(--color-alabaster)] text-[var(--color-obsidian-espresso)]">
+      <ScrollProgressRail />
       {/* Scroll-aware Header — transparent over hero, obsidian once scrolled */}
       <SalonHeader salonName={salonName} />
 
@@ -146,7 +148,10 @@ export default async function SalonHomePage() {
               ? salonName.trim().split(/\s+/).slice(-1)[0]
               : undefined
           }
-          portraitSrc="/images/parallax-portrait.jpg"
+          headlineLines={["Hair, skin, and", "grooming studio"]}
+          headlineAccent={`in ${cityLabel}.`}
+          tagline="Cuts, colour, facials, and classic grooming for the whole family. Open Tue–Sun, 10 AM – 7:30 PM."
+          portraitSrc="/images/parallax-portrait.webp"
         >
           <div className="mx-auto flex max-w-[1440px] flex-col items-center justify-center gap-6 px-5 py-20 text-center sm:px-10 sm:py-28 lg:px-16">
             <Sparkles
@@ -186,7 +191,7 @@ export default async function SalonHomePage() {
               data-editorial-reveal
               className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between mb-12"
             >
-              <h2 className="font-display font-black uppercase text-[clamp(2.3rem,4.8vw,4.1rem)] leading-[0.95] tracking-[-0.035em] text-[var(--color-obsidian-espresso)] max-w-[14ch]">
+              <h2 className="font-display font-semibold text-[clamp(2.2rem,4.4vw,3.75rem)] leading-[1.02] tracking-[-0.03em] text-[var(--color-obsidian-espresso)] max-w-[16ch]">
                 Craft that defines{" "}
                 <span className="text-[var(--color-signal-terracotta)]">
                   you.
@@ -255,7 +260,7 @@ export default async function SalonHomePage() {
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         data-parallax-img
-                        src="/images/ritual-lounge.jpg"
+                        src="/images/ritual-lounge.webp"
                         alt={`${salonName} interior lounge`}
                         className="h-full w-full object-cover scale-[1.1]"
                         loading="lazy"
@@ -268,7 +273,7 @@ export default async function SalonHomePage() {
                   data-editorial-reveal
                   className="lg:col-span-6 space-y-6 max-w-[54ch]"
                 >
-                  <h2 className="font-display font-black uppercase text-[clamp(2.2rem,4.4vw,3.7rem)] leading-[0.95] tracking-[-0.035em] text-[var(--color-obsidian-espresso)]">
+                  <h2 className="font-display font-semibold text-[clamp(2.1rem,4.2vw,3.5rem)] leading-[1.02] tracking-[-0.03em] text-[var(--color-obsidian-espresso)]">
                     A modern space built for{" "}
                     <span className="text-[var(--color-signal-terracotta)]">
                       care.
@@ -325,10 +330,10 @@ export default async function SalonHomePage() {
               data-marquee-track
               className="whitespace-nowrap will-change-transform flex items-baseline gap-8 px-6 sm:px-12"
             >
-              <span className="font-display font-black uppercase text-[clamp(3.2rem,8.8vw,8rem)] leading-none tracking-[-0.04em] text-warm-white">
+              <span className="font-display font-semibold uppercase text-[clamp(3.2rem,8.4vw,7.6rem)] leading-none tracking-[-0.035em] text-warm-white">
                 Experience
               </span>
-              <span className="font-display font-black uppercase text-[clamp(3.2rem,8.8vw,8rem)] leading-none tracking-[-0.04em] text-[var(--color-signal-terracotta)]">
+              <span className="font-display font-semibold uppercase text-[clamp(3.2rem,8.4vw,7.6rem)] leading-none tracking-[-0.035em] text-[var(--color-signal-terracotta)]">
                 {salonName}
               </span>
             </div>
@@ -341,7 +346,7 @@ export default async function SalonHomePage() {
           >
             <div className="grid gap-12 lg:grid-cols-12">
               <div className="lg:col-span-4 lg:sticky lg:top-24 lg:self-start space-y-5">
-                <h2 className="font-display font-black uppercase text-[clamp(2.4rem,4.4vw,3.6rem)] leading-[0.95] tracking-[-0.035em] text-[var(--color-obsidian-espresso)]">
+                <h2 className="font-display font-semibold text-[clamp(2.3rem,4.2vw,3.4rem)] leading-[1.02] tracking-[-0.03em] text-[var(--color-obsidian-espresso)]">
                   Full{" "}
                   <span className="text-[var(--color-signal-terracotta)]">
                     menu.
@@ -448,7 +453,7 @@ export default async function SalonHomePage() {
                   data-editorial-reveal
                   className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between mb-12"
                 >
-                  <h2 className="font-display font-black uppercase text-[clamp(2.3rem,4.6vw,3.9rem)] leading-[0.95] tracking-[-0.035em] text-warm-white">
+                  <h2 className="font-display font-semibold text-[clamp(2.2rem,4.4vw,3.6rem)] leading-[1.02] tracking-[-0.03em] text-warm-white">
                     Our{" "}
                     <span className="text-[var(--color-signal-terracotta)]">
                       stylists.
@@ -508,14 +513,14 @@ export default async function SalonHomePage() {
                 <div className="lg:col-span-5 h-56 lg:h-full bg-black">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src="/images/ritual-hair.jpg"
+                    src="/images/ritual-hair.webp"
                     alt="Salon tools and botanical serum"
                     className="h-full w-full object-cover opacity-85"
                     loading="lazy"
                   />
                 </div>
                 <div className="lg:col-span-7 p-8 sm:p-12 lg:p-16 space-y-6 bg-[var(--color-obsidian-espresso)]">
-                  <h2 className="font-display font-black uppercase text-[clamp(2.2rem,4.5vw,3.9rem)] leading-[0.95] tracking-[-0.035em] text-warm-white">
+                  <h2 className="font-display font-semibold text-[clamp(2.1rem,4.2vw,3.6rem)] leading-[1.02] tracking-[-0.03em] text-warm-white">
                     Ready for a fresh{" "}
                     <span className="text-[var(--color-signal-terracotta)]">
                       look?

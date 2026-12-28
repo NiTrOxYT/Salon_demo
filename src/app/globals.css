@@ -29,10 +29,11 @@
   --color-warning: #926227;
   --color-warning-soft: #FBF3E6;
 
-  /* Typography — Bold Editorial Grotesk Pairing (Archivo + Hanken Grotesk) */
+  /* Typography — Refined Editorial Grotesk Pairing (Schibsted Grotesk + Hanken Grotesk) */
   --font-sans: var(--font-hanken), system-ui, -apple-system, sans-serif;
-  --font-serif: var(--font-archivo), system-ui, sans-serif;
-  --font-display: var(--font-archivo), system-ui, sans-serif;
+  --font-serif: var(--font-schibsted), system-ui, sans-serif;
+  --font-display: var(--font-schibsted), system-ui, sans-serif;
+  --font-wordmark: var(--font-archivo), system-ui, sans-serif;
   --font-mono: var(--font-plex-mono), ui-monospace, SFMono-Regular, monospace;
 
   /* Landing Signal & Deep Stage Tokens (inspired by bold editorial print) */
@@ -99,11 +100,7 @@
 
   .font-display {
     font-family: var(--font-display);
-    font-variation-settings: "wdth" 92;
-  }
-
-  .font-serif {
-    font-variation-settings: "wdth" 96;
+    font-feature-settings: "ss01" on, "cv01" on;
   }
 
   h1, h2, h3 {
@@ -149,6 +146,19 @@
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+}
+
+@keyframes scroll-hairline {
+  0% {
+    transform: translate3d(0, 220%, 0);
+  }
+  100% {
+    transform: translate3d(0, -110%, 0);
+  }
+}
+
+.animate-scroll-hairline {
+  animation: scroll-hairline 1.9s cubic-bezier(0.65, 0, 0.35, 1) infinite;
 }
 
 /* Concentric helper for outer wrapper + inner surface (8px inset) */
