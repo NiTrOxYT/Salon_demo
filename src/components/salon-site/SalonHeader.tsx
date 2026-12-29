@@ -10,26 +10,73 @@ interface SalonHeaderProps {
 
 /**
  * Transparent over the full-bleed parallax hero at scroll 0,
- * transitioning cleanly to translucent obsidian on scroll so nav links stay crisp on every band.
- * Shows only the salon emblem WebP mark on the top-left (zero text underneath).
+ * sliding smoothly up on scroll down and smoothly down on scroll up from anywhere on the page.
+ * Uses explicit transform: translate3d(...) + inline transition so Tailwind v4's `translate`
+ * property never bypasses the slide animation.
  */
 export function SalonHeader({ salonName }: SalonHeaderProps) {
   const [scrolled, setScrolled] = useState(false);
+  const [hidden, setHidden] = useState(false);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 48);
-    onScroll();
+    let lastY = Math.max(
+      0,
+      window.scrollY || document.documentElement.scrollTop || 0,
+    );
+    let ticking = false;
+
+    const update = () => {
+      const currentY = Math.max(
+        0,
+        window.scrollY || document.documentElement.scrollTop || 0,
+      );
+      const maxScroll = Math.max(
+        0,
+        document.documentElement.scrollHeight - window.innerHeight,
+      );
+      const delta = currentY - lastY;
+
+      setScrolled(currentY > 48);
+
+      if (currentY < 64) {
+        setHidden(false);
+      } else if (currentY < maxScroll - 8) {
+        // 6px deadzone prevents micro-jitter flickers on touch and trackpad
+        if (delta > 6) setHidden(true);
+        else if (delta < -6) setHidden(false);
+      }
+
+      lastY = currentY;
+      ticking = false;
+    };
+
+    const onScroll = () => {
+      if (!ticking) {
+        ticking = true;
+        window.requestAnimationFrame(update);
+      }
+    };
+
+    update();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
   return (
     <header
-      className={`fixed inset-x-0 top-0 z-50 transition-colors duration-300 ${
+      onFocusCapture={() => setHidden(false)}
+      className={`fixed inset-x-0 top-0 z-50 will-change-transform ${
+        hidden ? "pointer-events-none" : "pointer-events-auto"
+      } ${
         scrolled
-          ? "bg-[var(--color-obsidian-espresso)]/90 backdrop-blur-md border-b border-warm-white/10"
+          ? "bg-[var(--color-obsidian-espresso)]/96 md:bg-[var(--color-obsidian-espresso)]/92 md:backdrop-blur-md border-b border-warm-white/10"
           : "bg-transparent"
       }`}
+      style={{
+        transform: hidden ? "translate3d(0, -100%, 0)" : "translate3d(0, 0, 0)",
+        transition:
+          "transform 520ms cubic-bezier(0.22, 1, 0.36, 1), background-color 320ms ease, border-color 320ms ease",
+      }}
     >
       <div className="flex h-[76px] w-full items-center justify-between gap-4 px-5 sm:px-8 lg:px-10">
         <a

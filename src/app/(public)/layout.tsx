@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { getPublicSalon } from "@/lib/db/public-salon";
-import { Button } from "@/components/ui/button";
+import { getCustomerSession } from "@/lib/auth/customer-session";
 import { ScrollProgressRail } from "@/components/motion/MotionPrimitives";
+import { PublicHeaderNav } from "./PublicHeaderNav";
 
 export const dynamic = "force-dynamic";
 
@@ -10,66 +11,99 @@ export default async function PublicPortalLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const salon = await getPublicSalon();
+  const [salon, customer] = await Promise.all([
+    getPublicSalon(),
+    getCustomerSession(),
+  ]);
+  const salonName = salon?.name ?? "Salon Studio";
+  const customerFirstName = customer
+    ? (customer.fullName.trim().split(/\s+/)[0] ?? null)
+    : null;
 
   return (
-    <div className="min-h-dvh bg-ivory text-deep-espresso flex flex-col overflow-x-clip">
+    <div className="min-h-dvh bg-[var(--color-alabaster)] text-[var(--color-obsidian-espresso)] flex flex-col overflow-x-clip">
       <ScrollProgressRail />
 
-      <header className="sticky top-0 z-20 border-b border-border/80 bg-ivory/92 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-4 px-5 sm:px-8">
-          <Link href="/booking" className="leading-none min-w-0">
-            <p className="font-serif text-[22px] font-medium tracking-[-0.015em] text-deep-espresso truncate">
-              {salon?.name ?? "Salon Studio"}
-            </p>
-            {salon?.branch_name ? (
-              <p className="text-[11px] text-muted-coffee mt-0.5 truncate">
-                {salon.branch_name}
-              </p>
-            ) : null}
+      <header className="sticky top-0 z-30 border-b border-warm-white/10 bg-[var(--color-obsidian-espresso)]">
+        <div className="flex h-[76px] w-full items-center justify-between gap-4 px-5 sm:px-8 lg:px-10">
+          <Link
+            href="/"
+            aria-label={salonName}
+            title={salonName}
+            className="inline-flex items-center gap-3 hover:opacity-85 transition-opacity min-w-0"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/images/salon-mark-light.webp"
+              alt={salonName}
+              width={40}
+              height={40}
+              loading="eager"
+              fetchPriority="high"
+              className="h-10 w-10 shrink-0 object-contain"
+            />
+            <span className="hidden sm:inline font-display text-[15px] font-bold tracking-[-0.02em] text-warm-white truncate">
+              {salonName}
+            </span>
           </Link>
 
-          <nav
-            aria-label="Salon navigation"
-            className="flex items-center gap-3 sm:gap-5 text-sm font-medium shrink-0"
-          >
-            <Link
-              href="/menu"
-              className="hidden sm:inline text-muted-coffee hover:text-deep-espresso transition-colors"
-            >
-              Services
-            </Link>
-            <Link
-              href="/stylists"
-              className="hidden sm:inline text-muted-coffee hover:text-deep-espresso transition-colors"
-            >
-              Stylists
-            </Link>
-            <Button asChild size="sm">
-              <Link href="/booking">Book now</Link>
-            </Button>
-          </nav>
+          <PublicHeaderNav
+            isLoggedIn={Boolean(customer)}
+            customerFirstName={customerFirstName}
+          />
         </div>
       </header>
 
-      <main className="flex-1 mx-auto w-full max-w-5xl px-5 py-10 sm:px-8 sm:py-12 min-w-0">
+      <main className="flex-1 mx-auto w-full max-w-[1440px] px-5 py-12 sm:px-10 sm:py-16 lg:px-16 min-w-0">
         {children}
       </main>
 
-      <footer className="border-t border-border/80 bg-soft-oat/35 py-6">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-5 text-xs text-muted-coffee sm:px-8">
-          <div>
-            <p className="font-medium text-deep-espresso">
-              {salon?.name ?? "Salon Studio"}
+      <footer className="border-t border-[var(--color-obsidian-espresso)]/12 bg-[var(--color-alabaster)] py-10">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-start justify-between gap-6 px-5 sm:px-10 lg:px-16 text-[13.5px] text-muted-coffee">
+          <div className="space-y-1">
+            <p className="font-display text-lg font-extrabold uppercase tracking-[-0.025em] text-[var(--color-obsidian-espresso)]">
+              {salonName}
             </p>
             {salon?.address ? <p>{salon.address}</p> : null}
-            {salon?.phone ? <p className="tabular-nums">{salon.phone}</p> : null}
+            {salon?.phone ? (
+              <p className="tabular-nums">
+                <a
+                  href={`tel:${salon.phone}`}
+                  className="hover:text-[var(--color-signal-terracotta)] transition-colors"
+                >
+                  {salon.phone}
+                </a>
+              </p>
+            ) : null}
           </div>
-          <div className="flex items-center gap-5">
-            <Link href="/login" className="hover:text-deep-espresso underline">
+          <div className="flex flex-wrap items-center gap-6">
+            <Link
+              href="/"
+              className="hover:text-[var(--color-obsidian-espresso)] transition-colors"
+            >
+              Home
+            </Link>
+            <Link
+              href="/menu"
+              className="hover:text-[var(--color-obsidian-espresso)] transition-colors"
+            >
+              Menu
+            </Link>
+            <Link
+              href="/stylists"
+              className="hover:text-[var(--color-obsidian-espresso)] transition-colors"
+            >
+              Stylists
+            </Link>
+            <Link
+              href="/login"
+              className="font-semibold text-[var(--color-obsidian-espresso)] underline hover:text-[var(--color-signal-terracotta)] transition-colors"
+            >
               Staff sign in
             </Link>
-            <span>Powered by AVENIQ SalonOS</span>
+            <span className="text-muted-coffee/75">
+              Powered by AVENIQ SalonOS
+            </span>
           </div>
         </div>
       </footer>

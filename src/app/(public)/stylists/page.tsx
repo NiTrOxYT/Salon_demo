@@ -20,8 +20,9 @@ export default async function PublicStylistsPage() {
     full_name: string;
     title: string | null;
     bio: string | null;
+    avatar_url: string | null;
   }>(
-    `SELECT id, full_name, title, bio FROM public.employees
+    `SELECT id, full_name, title, bio, avatar_url FROM public.employees
      WHERE salon_id = $1 AND is_active = true AND is_bookable = true
      ORDER BY full_name ASC`,
     [salon.id],
@@ -42,10 +43,22 @@ export default async function PublicStylistsPage() {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {rows.map((emp) => (
-          <Card key={emp.id} className="p-6 space-y-2">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-soft-oat font-serif text-xl font-semibold text-caramel">
-              {emp.full_name.charAt(0).toUpperCase()}
-            </div>
+          <Card key={emp.id} className="p-6 space-y-3">
+            {emp.avatar_url ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={emp.avatar_url}
+                alt={emp.full_name}
+                width={64}
+                height={64}
+                loading="lazy"
+                className="h-16 w-16 rounded-full object-cover object-top border border-border bg-soft-oat"
+              />
+            ) : (
+              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-soft-oat font-serif text-xl font-semibold text-caramel border border-border">
+                {emp.full_name.charAt(0).toUpperCase()}
+              </div>
+            )}
             <h2 className="font-serif text-2xl font-semibold text-deep-espresso">
               {emp.full_name}
             </h2>

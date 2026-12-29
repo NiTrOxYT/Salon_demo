@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+const SAFE_AVATAR_URL =
+  /^(data:image\/(webp|jpeg);base64,[A-Za-z0-9+/=]+|https:\/\/[^\s]+|\/[^\s]+)$/;
+
 export const employeeProfileSchema = z.object({
   id: z.string().uuid().optional(),
   full_name: z.string().trim().min(2, "Full name is required.").max(100),
@@ -8,6 +11,16 @@ export const employeeProfileSchema = z.object({
   phone: z.string().trim().max(25).optional().or(z.literal("")),
   email: z.string().trim().email("Enter a valid email.").optional().or(z.literal("")),
   bio: z.string().trim().max(400).optional().or(z.literal("")),
+  avatar_url: z
+    .string()
+    .trim()
+    .max(200_000, "Profile photo is too large. Try a smaller image.")
+    .refine(
+      (val) => val === "" || SAFE_AVATAR_URL.test(val),
+      "Profile photo must be a WebP/JPEG image or HTTPS URL.",
+    )
+    .optional()
+    .or(z.literal("")),
   compensation_model: z.enum([
     "fixed_salary",
     "percentage_commission",

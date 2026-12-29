@@ -125,10 +125,16 @@ export function ParallaxComponent({
     function tick() {
       if (disposed) return;
       targetY = getScrollY();
-      // Subtle damped lerp on mobile produces silky desktop-like inertia while native touch stays untouched
-      const factor = isFinePointer ? 0.35 : 0.16;
-      const diff = targetY - currentY;
 
+      // Direct 1:1 tracking on touch devices prevents Android scroll lag/rubber-banding
+      if (!isFinePointer) {
+        currentY = targetY;
+        applyTransforms(currentY);
+        rafId = null;
+        return;
+      }
+
+      const diff = targetY - currentY;
       if (Math.abs(diff) < 0.2) {
         currentY = targetY;
         applyTransforms(currentY);
@@ -137,7 +143,7 @@ export function ParallaxComponent({
         return;
       }
 
-      currentY += diff * factor;
+      currentY += diff * 0.35;
       applyTransforms(currentY);
       ScrollTrigger.update();
       rafId = window.requestAnimationFrame(tick);
@@ -159,7 +165,6 @@ export function ParallaxComponent({
     applyTransforms(currentY);
 
     window.addEventListener("scroll", requestTick, { passive: true });
-    window.addEventListener("touchmove", requestTick, { passive: true });
     window.addEventListener("resize", onResize, { passive: true });
     window.addEventListener("orientationchange", onResize, { passive: true });
 
@@ -192,7 +197,6 @@ export function ParallaxComponent({
       window.clearTimeout(refreshTimer);
       if (rafId !== null) window.cancelAnimationFrame(rafId);
       window.removeEventListener("scroll", requestTick);
-      window.removeEventListener("touchmove", requestTick);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("orientationchange", onResize);
       if (lenis) {

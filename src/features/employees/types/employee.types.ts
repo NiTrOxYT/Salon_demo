@@ -11,6 +11,7 @@ export interface EmployeeProfileRecord {
   phone: string | null;
   email: string | null;
   bio: string | null;
+  avatar_url: string | null;
   compensation_model: CompensationModel;
   base_salary: number;
   default_commission_pct: number;

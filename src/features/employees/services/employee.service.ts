@@ -16,6 +16,7 @@ export async function listEmployeeProfiles(
     phone: string | null;
     email: string | null;
     bio: string | null;
+    avatar_url: string | null;
     compensation_model: EmployeeProfileRecord["compensation_model"];
     base_salary: string;
     default_commission_pct: string;
@@ -28,7 +29,7 @@ export async function listEmployeeProfiles(
     paid_commission: string;
   }>(
     `SELECT e.id, e.employee_code, e.full_name, e.title, e.phone, e.email, e.bio,
-            e.compensation_model, e.base_salary, e.default_commission_pct,
+            e.avatar_url, e.compensation_model, e.base_salary, e.default_commission_pct,
             e.joined_on, e.is_bookable, e.is_active,
             COALESCE(ap.completed_count, 0)::text AS completed_appointments,
             COALESCE(ap.booked_revenue, 0)::text AS booked_revenue,
@@ -60,6 +61,7 @@ export async function listEmployeeProfiles(
     phone: r.phone,
     email: r.email,
     bio: r.bio,
+    avatar_url: r.avatar_url,
     compensation_model: r.compensation_model,
     base_salary: Number(r.base_salary),
     default_commission_pct: Number(r.default_commission_pct),

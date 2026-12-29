@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getPool } from "@/lib/db/pool";
 import { getPublicSalon } from "@/lib/db/public-salon";
+import { getCustomerSession } from "@/lib/auth/customer-session";
 import { checkRateLimit } from "@/lib/utils/rate-limit";
 import { getAvailableSlotsForDate } from "@/features/appointments/services/availability.service";
 import { createInAppNotification } from "@/features/notifications/services/notification.service";
@@ -87,26 +88,37 @@ export async function POST(request: Request) {
       ? matchingSlot.availableEmployeeIds[0]!
       : parsed.data.employee_id;
 
+  const loggedInCustomer = await getCustomerSession();
+
   const client = await getPool().connect();
   try {
     await client.query("BEGIN");
 
-    // Upsert customer safely by (salon_id, phone)
-    const custRes = await client.query<{ id: string }>(
-      `INSERT INTO public.customers (salon_id, preferred_branch_id, full_name, phone, email)
-       VALUES ($1,$2,$3,$4,NULLIF($5,''))
-       ON CONFLICT (salon_id, phone) DO UPDATE SET
-         email = COALESCE(NULLIF(EXCLUDED.email,''), public.customers.email)
-       RETURNING id`,
-      [
-        salon.id,
-        salon.branch_id,
-        parsed.data.customer_name,
-        parsed.data.customer_phone,
-        parsed.data.customer_email ?? "",
-      ],
-    );
-    const customerId = custRes.rows[0]!.id;
+    let customerId: string;
+    if (loggedInCustomer && loggedInCustomer.salonId === salon.id) {
+      customerId = loggedInCustomer.id;
+    } else {
+      // Upsert guest safely by (salon_id, phone) without overwriting registered customer profiles.
+      const custRes = await client.query<{ id: string }>(
+        `INSERT INTO public.customers (salon_id, preferred_branch_id, full_name, phone, email)
+         VALUES ($1,$2,$3,$4,NULLIF($5,''))
+         ON CONFLICT (salon_id, phone) DO UPDATE SET
+           email = CASE
+             WHEN public.customers.password_hash IS NULL AND public.customers.email IS NULL
+             THEN COALESCE(NULLIF(EXCLUDED.email,''), public.customers.email)
+             ELSE public.customers.email
+           END
+         RETURNING id`,
+        [
+          salon.id,
+          salon.branch_id,
+          parsed.data.customer_name,
+          parsed.data.customer_phone,
+          parsed.data.customer_email ?? "",
+        ],
+      );
+      customerId = custRes.rows[0]!.id;
+    }
 
     const svcRes = await client.query<{
       id: string;

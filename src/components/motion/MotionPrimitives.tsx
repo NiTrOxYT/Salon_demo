@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
@@ -16,26 +16,66 @@ if (typeof window !== "undefined") {
 export function ScrollProgressRail() {
   const railRef = useRef<HTMLDivElement>(null);
 
-  useGSAP(() => {
-    const mm = gsap.matchMedia();
-    mm.add(
-      { reduceMotion: "(prefers-reduced-motion: reduce)" },
-      (context) => {
-        if (context.conditions?.reduceMotion || !railRef.current) return;
-        gsap.set(railRef.current, { scaleX: 0, transformOrigin: "left center" });
-        gsap.to(railRef.current, {
-          scaleX: 1,
-          ease: "none",
-          scrollTrigger: {
-            start: 0,
-            end: "max",
-            scrub: 0.2,
-          },
-        });
-      },
-    );
-    return () => mm.revert();
-  });
+  useEffect(() => {
+    const el = railRef.current;
+    if (!el) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const isFinePointer = window.matchMedia(
+      "(hover: hover) and (pointer: fine)",
+    ).matches;
+    let rafId = 0;
+    let current = 0;
+    let target = 0;
+
+    const readProgress = () => {
+      const scrollY =
+        window.scrollY ||
+        window.pageYOffset ||
+        document.documentElement.scrollTop ||
+        document.body.scrollTop ||
+        0;
+      const maxScroll = Math.max(
+        1,
+        document.documentElement.scrollHeight -
+          (window.innerHeight || document.documentElement.clientHeight || 0),
+      );
+      target = Math.min(1, Math.max(0, scrollY / maxScroll));
+    };
+
+    const tick = () => {
+      rafId = 0;
+      readProgress();
+      if (!isFinePointer) {
+        current = target;
+        el.style.transform = `scaleX(${current.toFixed(4)})`;
+        return;
+      }
+      current += (target - current) * 0.25;
+      if (Math.abs(target - current) < 0.001) current = target;
+      el.style.transform = `scaleX(${current.toFixed(4)})`;
+      if (Math.abs(target - current) >= 0.001) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    const schedule = () => {
+      if (!rafId) rafId = requestAnimationFrame(tick);
+    };
+
+    readProgress();
+    current = target;
+    el.style.transform = `scaleX(${current.toFixed(4)})`;
+
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule, { passive: true });
+
+    return () => {
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, []);
 
   return (
     <div
@@ -44,7 +84,7 @@ export function ScrollProgressRail() {
     >
       <div
         ref={railRef}
-        className="h-full w-full bg-caramel/85"
+        className="h-full w-full origin-left bg-caramel/85"
         style={{ willChange: "transform", transform: "scaleX(0)" }}
       />
     </div>
@@ -83,17 +123,17 @@ export function LandingMotionWrapper({
             clearProps: "transform,visibility,opacity",
           });
 
-          // Gentle scroll-linked lift on the editorial architecture stage
+          // Gentle scroll-linked lift on the editorial architecture stage (desktop + mobile)
           const parallaxEl = rootRef.current?.querySelector("[data-parallax-stage]");
-          if (parallaxEl && context.conditions?.isDesktop) {
+          if (parallaxEl) {
             gsap.to(parallaxEl, {
-              y: -28,
+              y: context.conditions?.isDesktop ? -28 : -16,
               ease: "none",
               scrollTrigger: {
                 trigger: parallaxEl,
                 start: "top 85%",
                 end: "bottom top",
-                scrub: 0.6,
+                scrub: context.conditions?.isDesktop ? 0.6 : true,
               },
             });
           }

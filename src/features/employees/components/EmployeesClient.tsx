@@ -1,8 +1,8 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import Link from "next/link";
-import { CalendarDays, CheckCircle2, Loader2, Pencil, Plus, UserCog } from "lucide-react";
+import { CalendarDays, CheckCircle2, ImagePlus, Loader2, Pencil, Plus, Trash2, UserCog } from "lucide-react";
 import {
   recordAttendanceAction,
   saveEmployeeProfileAction,
@@ -43,6 +43,87 @@ const MODEL_LABELS: Record<EmployeeProfileRecord["compensation_model"], string> 
 
 const initialResult: ActionResult = { success: false };
 
+function toInitials(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w.charAt(0).toUpperCase())
+    .join("");
+}
+
+/** Center-crop and compress any uploaded photo to 320x320 WebP (JPEG fallback for Safari). */
+async function fileToWebpAvatar(file: File): Promise<string> {
+  if (!file.type.startsWith("image/")) {
+    throw new Error("Please select a valid image file.");
+  }
+  if (file.size > 8 * 1024 * 1024) {
+    throw new Error("Image must be under 8 MB.");
+  }
+
+  let bitmap: ImageBitmap | null = null;
+  let imgEl: HTMLImageElement | null = null;
+  let objectUrl: string | null = null;
+
+  try {
+    let srcW = 0;
+    let srcH = 0;
+    let drawable: CanvasImageSource;
+
+    if (typeof createImageBitmap === "function") {
+      try {
+        bitmap = await createImageBitmap(file);
+        srcW = bitmap.width;
+        srcH = bitmap.height;
+        drawable = bitmap;
+      } catch {
+        // Fallback below for Safari edge formats
+      }
+    }
+
+    if (!bitmap) {
+      objectUrl = URL.createObjectURL(file);
+      imgEl = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error("Could not decode image."));
+        el.src = objectUrl!;
+      });
+      srcW = imgEl.naturalWidth;
+      srcH = imgEl.naturalHeight;
+      drawable = imgEl;
+    }
+
+    const size = 320;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas is unavailable in this browser.");
+
+    const minSide = Math.min(srcW, srcH);
+    const sx = (srcW - minSide) / 2;
+    // Slight upper bias preserves heads/faces in portrait selfies
+    const sy = Math.min(srcH - minSide, Math.max(0, (srcH - minSide) * 0.25));
+    ctx.drawImage(drawable!, sx, sy, minSide, minSide, 0, 0, size, size);
+
+    // Prefer WebP; Safari silently returns PNG for image/webp so fall back to compact JPEG
+    const webp = canvas.toDataURL("image/webp", 0.84);
+    const mime = webp.startsWith("data:image/webp;base64,")
+      ? "image/webp"
+      : "image/jpeg";
+    const encoded =
+      mime === "image/webp" ? webp : canvas.toDataURL("image/jpeg", 0.84);
+    if (encoded.length > 195_000) {
+      return canvas.toDataURL(mime, 0.68);
+    }
+    return encoded;
+  } finally {
+    bitmap?.close();
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+  }
+}
+
 interface EmployeesClientProps {
   employees: EmployeeProfileRecord[];
   commissions: CommissionLedgerItem[];
@@ -63,7 +144,43 @@ export function EmployeesClient({
   const [tab, setTab] = useState<"team" | "commissions" | "attendance">("team");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<EmployeeProfileRecord | null>(null);
+  const [avatarUrl, setAvatarUrl] = useState<string>("");
+  const [avatarError, setAvatarError] = useState<string | null>(null);
+  const [processingAvatar, setProcessingAvatar] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const openNewDialog = () => {
+    setEditing(null);
+    setAvatarUrl("");
+    setAvatarError(null);
+    setDialogOpen(true);
+  };
+
+  const openEditDialog = (emp: EmployeeProfileRecord) => {
+    setEditing(emp);
+    setAvatarUrl(emp.avatar_url ?? "");
+    setAvatarError(null);
+    setDialogOpen(true);
+  };
+
+  async function handleAvatarSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setAvatarError(null);
+    setProcessingAvatar(true);
+    try {
+      const encoded = await fileToWebpAvatar(file);
+      setAvatarUrl(encoded);
+    } catch (err) {
+      setAvatarError(
+        err instanceof Error ? err.message : "Could not process image.",
+      );
+    } finally {
+      setProcessingAvatar(false);
+    }
+  }
 
   const money = (v: number) => formatCurrency(v, currencyCode);
 
@@ -127,10 +244,7 @@ export function EmployeesClient({
             <Button
               type="button"
               size="sm"
-              onClick={() => {
-                setEditing(null);
-                setDialogOpen(true);
-              }}
+              onClick={openNewDialog}
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               Add Employee
@@ -159,30 +273,44 @@ export function EmployeesClient({
             {employees.map((emp) => (
               <Card key={emp.id} className="p-5 space-y-4">
                 <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-semibold text-deep-espresso truncate">
-                        {emp.full_name}
-                      </h3>
-                      <Badge variant={emp.is_active ? "sage" : "neutral"}>
-                        {emp.is_active ? "Active" : "Inactive"}
-                      </Badge>
+                  <div className="flex items-center gap-3 min-w-0">
+                    {emp.avatar_url ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={emp.avatar_url}
+                        alt={emp.full_name}
+                        className="h-12 w-12 shrink-0 rounded-full object-cover object-top border border-border bg-soft-oat"
+                      />
+                    ) : (
+                      <div
+                        aria-hidden="true"
+                        className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-soft-oat text-sm font-semibold text-caramel border border-border"
+                      >
+                        {toInitials(emp.full_name)}
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-semibold text-deep-espresso truncate">
+                          {emp.full_name}
+                        </h3>
+                        <Badge variant={emp.is_active ? "sage" : "neutral"}>
+                          {emp.is_active ? "Active" : "Inactive"}
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-muted-coffee mt-0.5">
+                        {[emp.title, emp.employee_code, emp.phone]
+                          .filter(Boolean)
+                          .join(" · ") || "Team member"}
+                      </p>
                     </div>
-                    <p className="text-xs text-muted-coffee mt-0.5">
-                      {[emp.title, emp.employee_code, emp.phone]
-                        .filter(Boolean)
-                        .join(" · ") || "Team member"}
-                    </p>
                   </div>
                   {canManage ? (
                     <Button
                       type="button"
                       size="sm"
                       variant="ghost"
-                      onClick={() => {
-                        setEditing(emp);
-                        setDialogOpen(true);
-                      }}
+                      onClick={() => openEditDialog(emp)}
                     >
                       <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                       Edit
@@ -436,11 +564,81 @@ export function EmployeesClient({
           </DialogHeader>
           <form key={editing?.id ?? "new"} action={saveAction} className="space-y-4">
             {editing ? <input type="hidden" name="id" value={editing.id} /> : null}
+            <input type="hidden" name="avatar_url" value={avatarUrl} />
             {saveState.error ? (
               <p role="alert" className="text-xs text-danger">
                 {saveState.error}
               </p>
             ) : null}
+            {/* Profile Photo Upload (auto-compressed to 320x320 WebP) */}
+            <div className="flex items-center gap-4 rounded-[var(--radius-inner)] border border-border bg-soft-oat/40 p-3">
+              {avatarUrl ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={avatarUrl}
+                  alt={editing?.full_name || "Stylist preview"}
+                  className="h-16 w-16 shrink-0 rounded-full object-cover object-top border border-border bg-warm-white"
+                />
+              ) : (
+                <div
+                  aria-hidden="true"
+                  className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-soft-oat text-base font-semibold text-caramel border border-border"
+                >
+                  {editing ? toInitials(editing.full_name) : <ImagePlus className="h-5 w-5" />}
+                </div>
+              )}
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <p className="text-xs font-semibold text-deep-espresso">
+                  Profile photo
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleAvatarSelect}
+                    className="sr-only"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={processingAvatar}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    {processingAvatar ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    {avatarUrl ? "Change photo" : "Upload photo"}
+                  </Button>
+                  {avatarUrl ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setAvatarUrl("");
+                        setAvatarError(null);
+                      }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Remove
+                    </Button>
+                  ) : null}
+                </div>
+                {avatarError ? (
+                  <p role="alert" className="text-[11px] text-danger">
+                    {avatarError}
+                  </p>
+                ) : (
+                  <p className="text-[11px] text-muted-coffee">
+                    Auto-cropped square photo (WebP, or JPEG on Safari).
+                  </p>
+                )}
+              </div>
+            </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <Label htmlFor="em-name">Full name *</Label>

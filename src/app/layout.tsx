@@ -6,6 +6,7 @@ import {
   Schibsted_Grotesk,
 } from "next/font/google";
 import { APP_CONFIG } from "@/config/app.config";
+import { InkTransitionProvider } from "@/components/motion/InkTransitionProvider";
 import "./globals.css";
 
 const hankenGrotesk = Hanken_Grotesk({
@@ -57,6 +58,7 @@ export default function RootLayout({
     >
       <body className="font-sans antialiased bg-ivory text-deep-espresso">
         {children}
+        <InkTransitionProvider />
       </body>
     </html>
   );

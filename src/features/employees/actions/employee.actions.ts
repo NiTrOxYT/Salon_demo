@@ -25,6 +25,7 @@ export async function saveEmployeeProfileAction(
     phone: String(formData.get("phone") ?? ""),
     email: String(formData.get("email") ?? ""),
     bio: String(formData.get("bio") ?? ""),
+    avatar_url: String(formData.get("avatar_url") ?? ""),
     compensation_model: formData.get("compensation_model") ?? "fixed_salary",
     base_salary: formData.get("base_salary") ?? 0,
     default_commission_pct: formData.get("default_commission_pct") ?? 0,
@@ -47,6 +48,7 @@ export async function saveEmployeeProfileAction(
     parsed.data.phone || null,
     parsed.data.email || null,
     parsed.data.bio || null,
+    parsed.data.avatar_url || null,
     parsed.data.compensation_model,
     parsed.data.base_salary,
     parsed.data.default_commission_pct,
@@ -62,9 +64,9 @@ export async function saveEmployeeProfileAction(
       await client.query(
         `UPDATE public.employees
          SET full_name=$1, employee_code=$2, title=$3, phone=$4, email=$5, bio=$6,
-             compensation_model=$7, base_salary=$8, default_commission_pct=$9,
-             joined_on=$10, is_bookable=$11, is_active=$12
-         WHERE id=$13 AND salon_id=$14`,
+             avatar_url=$7, compensation_model=$8, base_salary=$9, default_commission_pct=$10,
+             joined_on=$11, is_bookable=$12, is_active=$13
+         WHERE id=$14 AND salon_id=$15`,
         [...values, parsed.data.id, session.salonId],
       );
       await recordAuditLog({
@@ -79,8 +81,8 @@ export async function saveEmployeeProfileAction(
       const empRes = await client.query<{ id: string }>(
         `INSERT INTO public.employees (
            salon_id, branch_id, full_name, employee_code, title, phone, email, bio,
-           compensation_model, base_salary, default_commission_pct, joined_on, is_bookable, is_active
-         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+           avatar_url, compensation_model, base_salary, default_commission_pct, joined_on, is_bookable, is_active
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
          RETURNING id`,
         [session.salonId, session.branchId, ...values],
       );
@@ -116,6 +118,8 @@ export async function saveEmployeeProfileAction(
 
   revalidatePath("/employees");
   revalidatePath("/appointments");
+  revalidatePath("/stylists");
+  revalidatePath("/");
   return { success: true };
 }
 

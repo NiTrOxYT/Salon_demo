@@ -1,11 +1,20 @@
 import Link from "next/link";
-import { ArrowUpRight, MapPin, Phone, Mail, Clock, Sparkles } from "lucide-react";
+import { ArrowUpRight, MapPin, Phone, Mail, Clock, Scissors } from "lucide-react";
 import { query } from "@/lib/db/pool";
 import { getPublicSalon } from "@/lib/db/public-salon";
 import { formatCurrency, formatDuration } from "@/lib/formatting/currency";
 import { ParallaxComponent } from "@/components/ui/parallax-scrolling";
 import { SalonEditorialMotion } from "@/components/salon-site/SalonEditorialMotion";
 import { SalonHeader } from "@/components/salon-site/SalonHeader";
+import {
+  ServicesShowcase,
+  type ShowcaseCard,
+} from "@/components/salon-site/ServicesShowcase";
+import {
+  MenuAccordion,
+  type MenuCategoryGroup,
+} from "@/components/salon-site/MenuAccordion";
+import { ChairPassCard } from "@/components/salon-site/ChairPassCard";
 import { ScrollProgressRail } from "@/components/motion/MotionPrimitives";
 
 export const dynamic = "force-dynamic";
@@ -24,35 +33,92 @@ interface PublicStylistRow {
   full_name: string;
   title: string | null;
   bio: string | null;
+  avatar_url: string | null;
 }
 
+const HAIR_VIDEO = "/videos/hair-showcase-v1.mp4";
+const HAIR_POSTER = "/images/hair-poster-v1.webp";
+const FACIAL_VIDEO = "/videos/facial-showcase-v1.mp4";
+const FACIAL_POSTER = "/images/facial-poster-v1.webp";
+const GROOMING_VIDEO = "/videos/grooming-showcase-v1.mp4";
+const GROOMING_POSTER = "/images/grooming-poster-v1.webp";
+const SPA_VIDEO = "/videos/spa-showcase-v1.mp4";
+const SPA_POSTER = "/images/spa-poster-v1.webp";
+
 const CARD_IMAGES = [
-  "/images/card-haircut.webp",
-  "/images/card-grooming.webp",
-  "/images/card-skincare.webp",
+  HAIR_POSTER,
+  FACIAL_POSTER,
+  GROOMING_POSTER,
+  SPA_POSTER,
   "/images/card-styling.webp",
 ];
+
+function isHairCategory(categoryName: string): boolean {
+  return /hair|cut|color|colour|style|styling|blowdry|keratin/i.test(
+    categoryName,
+  );
+}
+
+function isFacialCategory(categoryName: string): boolean {
+  return /facial|skin|glow|peel|clean/i.test(categoryName);
+}
+
+function isGroomingCategory(categoryName: string): boolean {
+  return /groom|shave|beard|men|trim/i.test(categoryName);
+}
+
+function isSpaCategory(categoryName: string): boolean {
+  return /spa|massage|ritual|scalp|head|relax/i.test(categoryName);
+}
+
+function pickCategoryImage(categoryName: string, index: number): string {
+  if (isHairCategory(categoryName)) {
+    return HAIR_POSTER;
+  }
+  if (isFacialCategory(categoryName)) {
+    return FACIAL_POSTER;
+  }
+  if (isGroomingCategory(categoryName)) {
+    return GROOMING_POSTER;
+  }
+  if (isSpaCategory(categoryName)) {
+    return SPA_POSTER;
+  }
+  return CARD_IMAGES[index % CARD_IMAGES.length] ?? "/images/card-styling.webp";
+}
+
+function pickCategoryVideo(categoryName: string): string | undefined {
+  if (isHairCategory(categoryName)) return HAIR_VIDEO;
+  if (isFacialCategory(categoryName)) return FACIAL_VIDEO;
+  if (isGroomingCategory(categoryName)) return GROOMING_VIDEO;
+  if (isSpaCategory(categoryName)) return SPA_VIDEO;
+  return undefined;
+}
 
 const FEATURE_SHOWCASE_CARDS = [
   {
     title: "Haircuts & Styling",
     subtitle: "Precision cuts, finishes, and texture care.",
-    image: "/images/card-haircut.webp",
-  },
-  {
-    title: "Grooming & Shave",
-    subtitle: "Hot towel rituals and crisp beard shaping.",
-    image: "/images/card-grooming.webp",
+    image: HAIR_POSTER,
+    video: HAIR_VIDEO,
   },
   {
     title: "Skin & Facial Care",
     subtitle: "Botanical oils and targeted facial treatments.",
-    image: "/images/card-skincare.webp",
+    image: FACIAL_POSTER,
+    video: FACIAL_VIDEO,
   },
   {
-    title: "Blowdry & Finish",
-    subtitle: "Gloss, smoothing, and event-ready styling.",
-    image: "/images/card-styling.webp",
+    title: "Grooming & Shave",
+    subtitle: "Hot towel rituals and crisp beard shaping.",
+    image: GROOMING_POSTER,
+    video: GROOMING_VIDEO,
+  },
+  {
+    title: "Spa & Scalp Rituals",
+    subtitle: "Quiet reset suites with botanical infusions.",
+    image: SPA_POSTER,
+    video: SPA_VIDEO,
   },
 ];
 
@@ -89,7 +155,7 @@ export default async function SalonHomePage() {
         [salon.id],
       ),
       query<PublicStylistRow>(
-        `SELECT id, full_name, title, bio
+        `SELECT id, full_name, title, bio, avatar_url
          FROM public.employees
          WHERE salon_id = $1 AND is_active = true AND is_bookable = true
          ORDER BY full_name ASC`,
@@ -110,16 +176,26 @@ export default async function SalonHomePage() {
   }
   const categories = Array.from(groupedServices.entries());
 
-  // Build 4-up moody service visual cards from live categories (or curated fallback showcase)
-  const visualCards =
+  // Build interactive editorial showcase from live categories (with matched photography)
+  const visualCards: ShowcaseCard[] =
     categories.length >= 2
       ? categories.slice(0, 4).map(([catName, items], idx) => {
           const minPrice = Math.min(...items.map((s) => Number(s.price)));
+          const minPriceFormatted = formatCurrency(minPrice, currencyCode);
           return {
             title: catName,
-            subtitle: `From ${formatCurrency(minPrice, currencyCode)}, ${items.length} ${items.length === 1 ? "service" : "services"}`,
+            subtitle: `From ${minPriceFormatted}, ${items.length} ${items.length === 1 ? "service" : "services"}`,
             href: `#cat-${toSlug(catName)}`,
-            image: CARD_IMAGES[idx % CARD_IMAGES.length],
+            image: pickCategoryImage(catName, idx),
+            video: pickCategoryVideo(catName),
+            minPriceFormatted,
+            serviceCount: items.length,
+            items: items.map((s) => ({
+              id: s.id,
+              name: s.name,
+              priceFormatted: formatCurrency(Number(s.price), currencyCode),
+              durationFormatted: formatDuration(s.duration_minutes),
+            })),
           };
         })
       : FEATURE_SHOWCASE_CARDS.map((card) => ({
@@ -127,6 +203,10 @@ export default async function SalonHomePage() {
           subtitle: card.subtitle,
           href: "#menu",
           image: card.image,
+          video: card.video,
+          minPriceFormatted: null,
+          serviceCount: 0,
+          items: [],
         }));
 
   return (
@@ -154,15 +234,22 @@ export default async function SalonHomePage() {
           portraitSrc="/images/parallax-portrait.webp"
         >
           <div className="mx-auto flex max-w-[1440px] flex-col items-center justify-center gap-6 px-5 py-20 text-center sm:px-10 sm:py-28 lg:px-16">
-            <Sparkles
+            <Scissors
               aria-hidden="true"
               className="h-10 w-10 text-[var(--color-signal-terracotta)]"
               strokeWidth={1.5}
             />
-            <p className="max-w-[44ch] text-[17px] sm:text-[19px] leading-[1.55] text-soft-oat/85">
-              Hair, skin, and grooming studio in {cityLabel}. Open Tuesday to
-              Sunday, booked directly online.
-            </p>
+            <div className="flex flex-col items-center gap-3">
+              <p className="font-display font-semibold text-[clamp(1.75rem,3.4vw,2.75rem)] leading-[1.08] tracking-[-0.025em] text-warm-white max-w-[20ch]">
+                Sharp cuts. Zero wait.{" "}
+                <span className="text-[var(--color-signal-terracotta)]">
+                  Walk out lighter.
+                </span>
+              </p>
+              <p className="max-w-[42ch] text-[16px] sm:text-[17px] leading-[1.55] text-soft-oat/75">
+                Your chair, your stylist, booked online in under a minute.
+              </p>
+            </div>
             <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
               <Link
                 href="/booking"
@@ -182,16 +269,16 @@ export default async function SalonHomePage() {
         </ParallaxComponent>
 
         <SalonEditorialMotion>
-          {/* 2. Signature Visual Service Cards (inspired by HAUS 4-up dark photo strip) */}
+          {/* 2. Interactive Editorial Service Showcase (category-matched lookbook + live DB index) */}
           <section
             id="services"
             className="mx-auto max-w-[1440px] px-5 py-20 sm:px-10 sm:py-28 lg:px-16 scroll-mt-16"
           >
             <div
               data-editorial-reveal
-              className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between mb-12"
+              className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between mb-12 lg:mb-14"
             >
-              <h2 className="font-display font-semibold text-[clamp(2.2rem,4.4vw,3.75rem)] leading-[1.02] tracking-[-0.03em] text-[var(--color-obsidian-espresso)] max-w-[16ch]">
+              <h2 className="font-display font-semibold text-[clamp(2.2rem,4.4vw,3.75rem)] leading-[1.02] tracking-[-0.03em] text-[var(--color-obsidian-espresso)] max-w-[16ch] min-w-0 break-words">
                 Craft that defines{" "}
                 <span className="text-[var(--color-signal-terracotta)]">
                   you.
@@ -204,7 +291,7 @@ export default async function SalonHomePage() {
                 </p>
                 <a
                   href="#menu"
-                  className="inline-flex h-10 items-center gap-2 rounded-full bg-[var(--color-signal-terracotta)] px-5 text-[13px] font-semibold text-warm-white hover:bg-[var(--color-signal-terracotta-hover)] transition-colors"
+                  className="inline-flex h-10 items-center gap-2 rounded-full border border-[var(--color-obsidian-espresso)]/20 px-5 text-[13px] font-semibold text-[var(--color-obsidian-espresso)] hover:border-[var(--color-obsidian-espresso)] hover:bg-[var(--color-obsidian-espresso)] hover:text-warm-white transition-colors motion-reduce:transition-none"
                 >
                   <span>Explore menu</span>
                   <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -212,39 +299,7 @@ export default async function SalonHomePage() {
               </div>
             </div>
 
-            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              {visualCards.map((card) => (
-                <a
-                  key={card.title}
-                  href={card.href}
-                  data-editorial-reveal
-                  className="group relative overflow-hidden rounded-[var(--radius-card)] bg-[var(--color-obsidian-espresso)] aspect-[4/3] sm:aspect-[4/4.3] block"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={card.image}
-                    alt={card.title}
-                    className="h-full w-full object-cover object-center transition-transform duration-500 ease-out group-hover:scale-[1.06]"
-                    loading="lazy"
-                  />
-                  <div
-                    aria-hidden="true"
-                    className="absolute inset-0 bg-gradient-to-t from-[#120F0D]/92 via-[#120F0D]/32 to-transparent"
-                  />
-                  <div className="absolute inset-x-0 bottom-0 p-5 space-y-1.5">
-                    <span className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-chip)] bg-[var(--color-signal-terracotta)] text-warm-white">
-                      <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-                    </span>
-                    <h3 className="font-display text-[20px] font-extrabold leading-tight tracking-[-0.02em] text-warm-white">
-                      {card.title}
-                    </h3>
-                    <p className="text-[12.5px] text-soft-oat/85 tabular-nums">
-                      {card.subtitle}
-                    </p>
-                  </div>
-                </a>
-              ))}
-            </div>
+            <ServicesShowcase cards={visualCards} />
           </section>
 
           {/* 3. Our Space — Asymmetric Split (Image Left, Crisp Studio Info Right) */}
@@ -260,9 +315,9 @@ export default async function SalonHomePage() {
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         data-parallax-img
-                        src="/images/ritual-lounge.webp"
+                        src="/images/ritual-lounge-v2.webp"
                         alt={`${salonName} interior lounge`}
-                        className="h-full w-full object-cover scale-[1.1]"
+                        className="h-full w-full object-cover scale-[1.18] will-change-transform"
                         loading="lazy"
                       />
                     </div>
@@ -325,128 +380,58 @@ export default async function SalonHomePage() {
           </section>
 
           {/* 4. Full-Bleed Kinetic EXPERIENCE Band (HAUS signature contrast strip) */}
-          <section className="relative overflow-hidden bg-[var(--color-obsidian-espresso)] py-10 sm:py-14">
+          <section className="relative overflow-x-clip bg-[var(--color-obsidian-espresso)] py-10 sm:py-14 [contain:layout_paint]">
             <div
               data-marquee-track
-              className="whitespace-nowrap will-change-transform flex items-baseline gap-8 px-6 sm:px-12"
+              className="whitespace-nowrap will-change-transform inline-flex items-baseline gap-6 sm:gap-10 px-5 sm:px-12"
             >
-              <span className="font-display font-semibold uppercase text-[clamp(3.2rem,8.4vw,7.6rem)] leading-none tracking-[-0.035em] text-warm-white">
+              <span className="font-display font-semibold uppercase text-[clamp(2.9rem,8.4vw,7.6rem)] leading-none tracking-[-0.035em] text-warm-white">
                 Experience
               </span>
-              <span className="font-display font-semibold uppercase text-[clamp(3.2rem,8.4vw,7.6rem)] leading-none tracking-[-0.035em] text-[var(--color-signal-terracotta)]">
+              <span className="font-display font-semibold uppercase text-[clamp(2.9rem,8.4vw,7.6rem)] leading-none tracking-[-0.035em] text-[var(--color-signal-terracotta)]">
                 {salonName}
               </span>
             </div>
           </section>
 
-          {/* 5. Live Service Menu Ledger (PostgreSQL-backed) */}
+          {/* 5. Live Collapsible Service Menu Accordion (PostgreSQL-backed) */}
           <section
             id="menu"
             className="mx-auto max-w-[1440px] px-5 py-20 sm:px-10 sm:py-28 lg:px-16 scroll-mt-16"
           >
-            <div className="grid gap-12 lg:grid-cols-12">
-              <div className="lg:col-span-4 lg:sticky lg:top-24 lg:self-start space-y-5">
-                <h2 className="font-display font-semibold text-[clamp(2.3rem,4.2vw,3.4rem)] leading-[1.02] tracking-[-0.03em] text-[var(--color-obsidian-espresso)]">
-                  Full{" "}
-                  <span className="text-[var(--color-signal-terracotta)]">
-                    menu.
-                  </span>
-                </h2>
-                <p className="max-w-[30ch] text-[14.5px] leading-[1.6] text-muted-coffee">
-                  Live rates and chair durations straight from the salon system.
-                  Tap any service to book an open slot.
-                </p>
-                {categories.length > 1 ? (
-                  <nav
-                    aria-label="Menu categories"
-                    className="flex flex-wrap gap-x-4 gap-y-2 lg:flex-col lg:items-start pt-1"
-                  >
-                    {categories.map(([cat]) => (
-                      <a
-                        key={cat}
-                        href={`#cat-${toSlug(cat)}`}
-                        className="text-[13.5px] font-medium text-muted-coffee hover:text-[var(--color-signal-terracotta)] transition-colors"
-                      >
-                        {cat}
-                      </a>
-                    ))}
-                  </nav>
-                ) : null}
-              </div>
-
-              <div className="lg:col-span-8 min-w-0">
-                {categories.length === 0 ? (
-                  <p className="border-t border-border py-10 text-[15px] text-muted-coffee">
-                    Menu items are being updated. Visit{" "}
-                    <Link
-                      href="/booking"
-                      className="underline text-[var(--color-signal-terracotta)]"
-                    >
-                      online booking
-                    </Link>{" "}
-                    for open slots.
-                  </p>
-                ) : (
-                  <div className="space-y-12">
-                    {categories.map(([categoryName, items]) => (
-                      <div
-                        key={categoryName}
-                        id={`cat-${toSlug(categoryName)}`}
-                        data-editorial-reveal
-                        className="scroll-mt-24"
-                      >
-                        <h3 className="font-display text-[22px] sm:text-[26px] font-extrabold uppercase tracking-[-0.025em] text-[var(--color-obsidian-espresso)] pb-3 border-b-2 border-[var(--color-obsidian-espresso)]">
-                          {categoryName}
-                        </h3>
-                        <ul className="divide-y divide-border">
-                          {items.map((svc) => (
-                            <li key={svc.id}>
-                              <Link
-                                href="/booking"
-                                className="group flex items-baseline justify-between gap-6 py-4 -mx-3 px-3 rounded-[var(--radius-inner)] hover:bg-soft-oat/60 transition-colors"
-                              >
-                                <div className="min-w-0 space-y-0.5">
-                                  <p className="text-[16px] font-semibold text-[var(--color-obsidian-espresso)] group-hover:text-[var(--color-signal-terracotta)] transition-colors">
-                                    {svc.name}
-                                  </p>
-                                  {svc.description ? (
-                                    <p className="text-[13px] text-muted-coffee max-w-[52ch]">
-                                      {svc.description}
-                                    </p>
-                                  ) : null}
-                                </div>
-                                <div className="flex items-baseline gap-4 shrink-0 tabular-nums">
-                                  <span className="hidden sm:inline text-[12.5px] text-muted-coffee">
-                                    {formatDuration(svc.duration_minutes)}
-                                  </span>
-                                  <span className="font-display text-[19px] sm:text-[21px] font-extrabold text-[var(--color-obsidian-espresso)]">
-                                    {formatCurrency(
-                                      Number(svc.price),
-                                      currencyCode,
-                                    )}
-                                  </span>
-                                </div>
-                              </Link>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
+            <MenuAccordion
+              categories={categories.map<MenuCategoryGroup>(
+                ([categoryName, items]) => ({
+                  slug: toSlug(categoryName),
+                  name: categoryName,
+                  items: items.map((svc) => ({
+                    id: svc.id,
+                    name: svc.name,
+                    description: svc.description,
+                    priceFormatted: formatCurrency(
+                      Number(svc.price),
+                      currencyCode,
+                    ),
+                    durationFormatted: formatDuration(svc.duration_minutes),
+                  })),
+                }),
+              )}
+            />
           </section>
 
           {/* 6. Dark Cinematic Stylists Showcase (HAUS dark band energy) */}
           {stylists.length > 0 ? (
             <section
               id="stylists"
-              className="relative overflow-hidden bg-[var(--color-obsidian-espresso)] text-warm-white scroll-mt-16"
+              className="relative overflow-x-clip bg-[var(--color-obsidian-espresso)] text-warm-white scroll-mt-16"
             >
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-[var(--color-signal-terracotta)]/20 blur-3xl"
+                className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full"
+                style={{
+                  background:
+                    "radial-gradient(circle, rgba(226, 90, 43, 0.22) 0%, transparent 70%)",
+                }}
               />
               <div className="relative mx-auto max-w-[1440px] px-5 py-20 sm:px-10 sm:py-28 lg:px-16">
                 <div
@@ -470,18 +455,43 @@ export default async function SalonHomePage() {
                     <li
                       key={emp.id}
                       data-editorial-reveal
-                      className="grid gap-4 py-7 md:grid-cols-12 md:items-center md:gap-8"
+                      className="grid gap-5 py-7 md:grid-cols-12 md:items-center md:gap-8"
                     >
                       <span className="md:col-span-1 font-display text-lg font-bold text-[var(--color-signal-terracotta)] tabular-nums">
                         {String(idx + 1).padStart(2, "0")}
                       </span>
-                      <div className="md:col-span-4 space-y-1">
-                        <h3 className="font-display text-[clamp(1.7rem,2.8vw,2.4rem)] font-extrabold leading-none tracking-[-0.025em] text-warm-white">
-                          {emp.full_name}
-                        </h3>
-                        <p className="text-[13px] font-medium text-[var(--color-signal-terracotta)]">
-                          {emp.title ?? "Stylist"}
-                        </p>
+                      <div className="md:col-span-4 flex items-center gap-4 min-w-0">
+                        {emp.avatar_url ? (
+                          /* eslint-disable-next-line @next/next/no-img-element */
+                          <img
+                            src={emp.avatar_url}
+                            alt={emp.full_name}
+                            width={68}
+                            height={68}
+                            loading="lazy"
+                            className="h-16 w-16 sm:h-[68px] sm:w-[68px] shrink-0 rounded-full object-cover object-top ring-1 ring-warm-white/20 bg-warm-white/5"
+                          />
+                        ) : (
+                          <div
+                            aria-hidden="true"
+                            className="flex h-16 w-16 sm:h-[68px] sm:w-[68px] shrink-0 items-center justify-center rounded-full bg-warm-white/[0.07] ring-1 ring-warm-white/15 font-display text-lg font-semibold text-soft-oat/80"
+                          >
+                            {emp.full_name
+                              .trim()
+                              .split(/\s+/)
+                              .slice(0, 2)
+                              .map((w) => w.charAt(0).toUpperCase())
+                              .join("")}
+                          </div>
+                        )}
+                        <div className="space-y-1 min-w-0">
+                          <h3 className="font-display text-[clamp(1.6rem,2.6vw,2.25rem)] font-extrabold leading-none tracking-[-0.025em] text-warm-white truncate">
+                            {emp.full_name}
+                          </h3>
+                          <p className="text-[13px] font-medium text-[var(--color-signal-terracotta)]">
+                            {emp.title ?? "Stylist"}
+                          </p>
+                        </div>
                       </div>
                       <p className="md:col-span-5 text-[14px] leading-[1.6] text-soft-oat/75 max-w-[48ch]">
                         {emp.bio ??
@@ -503,48 +513,102 @@ export default async function SalonHomePage() {
             </section>
           ) : null}
 
-          {/* 7. Closing Action Frame ("Ready for a fresh look?") */}
-          <section className="mx-auto max-w-[1440px] px-5 py-20 sm:px-10 sm:py-24 lg:px-16">
-            <div
-              data-editorial-reveal
-              className="rounded-[var(--radius-outer)] p-2 bg-[var(--color-obsidian-espresso)]"
-            >
-              <div className="rounded-[calc(var(--radius-outer)-0.5rem)] relative overflow-hidden grid lg:grid-cols-12 items-center">
-                <div className="lg:col-span-5 h-56 lg:h-full bg-black">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src="/images/ritual-hair.webp"
-                    alt="Salon tools and botanical serum"
-                    className="h-full w-full object-cover opacity-85"
-                    loading="lazy"
-                  />
-                </div>
-                <div className="lg:col-span-7 p-8 sm:p-12 lg:p-16 space-y-6 bg-[var(--color-obsidian-espresso)]">
-                  <h2 className="font-display font-semibold text-[clamp(2.1rem,4.2vw,3.6rem)] leading-[1.02] tracking-[-0.03em] text-warm-white">
-                    Ready for a fresh{" "}
+          {/* 7. Closing Editorial Invitation — warm alabaster gallery print (no boxy black slab) */}
+          <section className="relative overflow-x-clip bg-[var(--color-alabaster)]">
+            <div className="mx-auto max-w-[1440px] px-5 py-24 sm:px-10 sm:py-32 lg:px-16">
+              <div className="grid gap-12 lg:grid-cols-12 lg:items-center lg:gap-16">
+                {/* Left: Monumental Display Typography & Direct Actions */}
+                <div
+                  data-editorial-reveal
+                  className="lg:col-span-7 min-w-0 space-y-8"
+                >
+                  <h2 className="font-display font-semibold text-[clamp(2.9rem,6.4vw,5.4rem)] leading-[0.95] tracking-[-0.04em] text-[var(--color-obsidian-espresso)] max-w-[11ch]">
+                    Your chair is{" "}
                     <span className="text-[var(--color-signal-terracotta)]">
-                      look?
+                      waiting.
                     </span>
                   </h2>
-                  <p className="text-[15px] text-soft-oat/80 max-w-[40ch]">
-                    Pick your service, stylist, and exact time slot online —
-                    confirmed instantly with zero phone tag.
+
+                  <p className="max-w-[42ch] text-[16px] sm:text-[17.5px] leading-[1.6] text-muted-coffee">
+                    Pick your service, stylist, and exact time slot online.
+                    Instant confirmation with zero phone tag.
                   </p>
-                  <div className="flex flex-wrap items-center gap-4">
+
+                  <div className="flex flex-wrap items-center gap-4 pt-1">
                     <Link
                       href="/booking"
-                      className="inline-flex h-12 items-center gap-2 rounded-[var(--radius-control)] bg-[var(--color-signal-terracotta)] px-6 text-[14px] font-bold text-warm-white hover:bg-[var(--color-signal-terracotta-hover)] transition-colors"
+                      className="group inline-flex h-13 items-center gap-2.5 rounded-[var(--radius-control)] bg-[var(--color-signal-terracotta)] px-7 text-[14.5px] font-bold text-warm-white hover:bg-[var(--color-signal-terracotta-hover)] transition-colors motion-reduce:transition-none"
                     >
                       <span>Book an appointment</span>
-                      <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                      <ArrowUpRight
+                        className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                        aria-hidden="true"
+                      />
                     </Link>
                     <Link
                       href="/menu"
-                      className="text-[14px] font-medium text-warm-white/90 underline hover:text-[var(--color-signal-terracotta)] transition-colors"
+                      className="inline-flex h-13 items-center gap-2 rounded-[var(--radius-control)] border border-[var(--color-obsidian-espresso)]/22 px-7 text-[14.5px] font-semibold text-[var(--color-obsidian-espresso)] hover:border-[var(--color-obsidian-espresso)] hover:bg-[var(--color-obsidian-espresso)] hover:text-warm-white transition-colors motion-reduce:transition-none"
                     >
-                      View full menu
+                      <span>View full menu</span>
                     </Link>
                   </div>
+
+                  {/* Live studio metadata row separated by crisp single-pixel rule */}
+                  <dl className="grid gap-4 border-t border-[var(--color-obsidian-espresso)]/15 pt-6 sm:grid-cols-3 text-[13.5px]">
+                    <div className="space-y-1">
+                      <dt className="text-[12px] font-medium text-muted-coffee">
+                        Hours
+                      </dt>
+                      <dd className="font-semibold text-[var(--color-obsidian-espresso)] tabular-nums">
+                        Tue–Sun, 10:00 – 19:30
+                      </dd>
+                    </div>
+                    <div className="space-y-1">
+                      <dt className="text-[12px] font-medium text-muted-coffee">
+                        Studio
+                      </dt>
+                      <dd className="font-semibold text-[var(--color-obsidian-espresso)]">
+                        {branchName}, {cityLabel}
+                      </dd>
+                    </div>
+                    {salon?.phone ? (
+                      <div className="space-y-1">
+                        <dt className="text-[12px] font-medium text-muted-coffee">
+                          Desk
+                        </dt>
+                        <dd className="font-semibold text-[var(--color-obsidian-espresso)] tabular-nums">
+                          <a
+                            href={`tel:${salon.phone}`}
+                            className="hover:text-[var(--color-signal-terracotta)] transition-colors"
+                          >
+                            {salon.phone}
+                          </a>
+                        </dd>
+                      </div>
+                    ) : null}
+                  </dl>
+                </div>
+
+                {/* Right: Interactive Live Chair Pass (replaces static photo) */}
+                <div className="lg:col-span-5 min-w-0 flex justify-center lg:justify-end">
+                  <ChairPassCard
+                    salonName={salonName}
+                    cityLabel={cityLabel}
+                    services={services.map((s) => ({
+                      id: s.id,
+                      name: s.name,
+                      priceFormatted: formatCurrency(
+                        Number(s.price),
+                        currencyCode,
+                      ),
+                      durationFormatted: formatDuration(s.duration_minutes),
+                    }))}
+                    stylists={stylists.map((emp) => ({
+                      id: emp.id,
+                      name: emp.full_name,
+                      avatarUrl: emp.avatar_url,
+                    }))}
+                  />
                 </div>
               </div>
             </div>

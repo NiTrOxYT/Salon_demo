@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { serviceSchema, serviceVariantSchema } from "../../src/features/services/validations/service.schema";
 import { salonSettingsSchema } from "../../src/features/settings/validations/settings.schema";
+import { employeeProfileSchema } from "../../src/features/employees/validations/employee.schema";
 import { loginSchema } from "../../src/lib/validation/common.schema";
 
 describe("Validation schemas", () => {
@@ -59,5 +60,22 @@ describe("Validation schemas", () => {
   it("rejects invalid login emails and short passwords", () => {
     assert.equal(loginSchema.safeParse({ email: "not-an-email", password: "123" }).success, false);
     assert.equal(loginSchema.safeParse({ email: "owner@salon.com", password: "strongpassword" }).success, true);
+  });
+
+  it("validates stylist avatar_url to WebP/JPEG data URLs or safe paths", () => {
+    const base = { full_name: "Ana Sen", compensation_model: "fixed_salary" as const };
+    assert.equal(employeeProfileSchema.safeParse({ ...base, avatar_url: "" }).success, true);
+    assert.equal(employeeProfileSchema.safeParse({ ...base, avatar_url: "data:image/webp;base64,UklGRh4AAABXRUJQ" }).success, true);
+    assert.equal(employeeProfileSchema.safeParse({ ...base, avatar_url: "data:image/jpeg;base64,/9j/4AAQSkZJRg==" }).success, true);
+    assert.equal(employeeProfileSchema.safeParse({ ...base, avatar_url: "https://example.com/a.webp" }).success, true);
+    assert.equal(employeeProfileSchema.safeParse({ ...base, avatar_url: "javascript:alert(1)" }).success, false);
+    assert.equal(employeeProfileSchema.safeParse({ ...base, avatar_url: "data:image/svg+xml;base64,PHN2Zz4=" }).success, false);
+  });
+
+  it("normalizes phone numbers to digits for customer login lookup", async () => {
+    const { normalizePhoneDigits } = await import("../../src/lib/auth/customer-session");
+    assert.equal(normalizePhoneDigits("+91 98111-00001"), "919811100001");
+    assert.equal(normalizePhoneDigits("(981) 110 0001"), "9811100001");
+    assert.equal(normalizePhoneDigits(""), "");
   });
 });
