@@ -6,6 +6,7 @@ import { query } from "@/lib/db/pool";
 import { getCustomerSession } from "@/lib/auth/customer-session";
 import { customerSignOutAction } from "@/lib/auth/customer-auth.actions";
 import { formatCurrency } from "@/lib/formatting/currency";
+import { CustomerNotificationPrompt } from "./CustomerNotificationPrompt";
 
 export const metadata: Metadata = {
   title: "My Account",
@@ -69,6 +70,7 @@ export default async function CustomerAccountPage() {
 
   return (
     <div className="space-y-12">
+      <CustomerNotificationPrompt />
       <div className="flex flex-wrap items-end justify-between gap-6 border-b border-[var(--color-obsidian-espresso)]/15 pb-8">
         <div className="space-y-2">
           <h1 className="font-display text-[clamp(2.4rem,5vw,3.9rem)] font-semibold leading-[0.98] tracking-[-0.04em] text-[var(--color-obsidian-espresso)]">

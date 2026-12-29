@@ -10,6 +10,11 @@ export async function listEmployeeProfiles(
 ): Promise<EmployeeProfileRecord[]> {
   const { rows } = await query<{
     id: string;
+    user_id: string | null;
+    login_email: string | null;
+    login_role: string | null;
+    login_is_active: boolean;
+    last_login_at: Date | string | null;
     employee_code: string | null;
     full_name: string;
     title: string | null;
@@ -28,7 +33,10 @@ export async function listEmployeeProfiles(
     accrued_commission: string;
     paid_commission: string;
   }>(
-    `SELECT e.id, e.employee_code, e.full_name, e.title, e.phone, e.email, e.bio,
+    `SELECT e.id, e.user_id, u.email AS login_email, sm.role::text AS login_role,
+            (COALESCE(sm.is_active, false) AND COALESCE(u.is_active, false)) AS login_is_active,
+            u.last_login_at,
+            e.employee_code, e.full_name, e.title, e.phone, e.email, e.bio,
             e.avatar_url, e.compensation_model, e.base_salary, e.default_commission_pct,
             e.joined_on, e.is_bookable, e.is_active,
             COALESCE(ap.completed_count, 0)::text AS completed_appointments,
@@ -36,6 +44,8 @@ export async function listEmployeeProfiles(
             COALESCE(cm.accrued_amount, 0)::text AS accrued_commission,
             COALESCE(cm.paid_amount, 0)::text AS paid_commission
      FROM public.employees e
+     LEFT JOIN public.users u ON u.id = e.user_id
+     LEFT JOIN public.salon_members sm ON sm.user_id = e.user_id AND sm.salon_id = e.salon_id
      LEFT JOIN (
        SELECT employee_id,
               COUNT(*) FILTER (WHERE status = 'completed') AS completed_count,
@@ -55,6 +65,11 @@ export async function listEmployeeProfiles(
 
   return rows.map((r) => ({
     id: r.id,
+    user_id: r.user_id,
+    login_email: r.login_email,
+    login_role: r.login_role,
+    login_is_active: Boolean(r.login_is_active),
+    last_login_at: r.last_login_at ? new Date(r.last_login_at).toISOString() : null,
     employee_code: r.employee_code,
     full_name: r.full_name,
     title: r.title,
@@ -122,11 +137,13 @@ export async function listRecentAttendance(
     employee_id: string;
     employee_name: string;
     work_date: Date | string;
+    check_in_at: Date | string | null;
+    check_out_at: Date | string | null;
     status: AttendanceRecord["status"];
     notes: string | null;
   }>(
     `SELECT a.id, a.employee_id, e.full_name AS employee_name,
-            a.work_date, a.status, a.notes
+            a.work_date, a.check_in_at, a.check_out_at, a.status, a.notes
      FROM public.attendance a
      JOIN public.employees e ON e.id = a.employee_id
      WHERE a.salon_id = $1
@@ -138,5 +155,7 @@ export async function listRecentAttendance(
   return rows.map((r) => ({
     ...r,
     work_date: new Date(r.work_date).toISOString().slice(0, 10),
+    check_in_at: r.check_in_at ? new Date(r.check_in_at).toISOString() : null,
+    check_out_at: r.check_out_at ? new Date(r.check_out_at).toISOString() : null,
   }));
 }

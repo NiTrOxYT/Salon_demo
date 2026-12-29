@@ -1,4 +1,5 @@
-import type { Permission } from "@/config/permissions.config";
+import type { Permission, SalonRole } from "@/config/permissions.config";
+import { hasPermission } from "@/lib/permissions/check-permission";
 
 export type NavIconKey =
   | "layout-dashboard"
@@ -31,6 +32,13 @@ export const ACTIVE_NAV_ITEMS: NavItem[] = [
     icon: "layout-dashboard",
     permission: "dashboard:view",
     phase: 1,
+    implemented: true,
+  },
+  {
+    label: "My Day",
+    href: "/my-day",
+    icon: "calendar",
+    phase: 2,
     implemented: true,
   },
   {
@@ -130,3 +138,40 @@ export const ACTIVE_NAV_ITEMS: NavItem[] = [
 ];
 
 export const UPCOMING_NAV_ITEMS: NavItem[] = [];
+
+export const CONFIGURABLE_NAV_ROLES: readonly Exclude<SalonRole, "owner">[] = [
+  "stylist",
+  "receptionist",
+  "admin",
+  "accountant",
+  "inventory_manager",
+];
+
+export type RoleNavOverrides = Partial<Record<SalonRole, string[]>>;
+
+export function getDefaultNavHrefsForRole(role: SalonRole): string[] {
+  return ACTIVE_NAV_ITEMS.filter(
+    (item) => !item.permission || hasPermission(role, item.permission),
+  ).map((item) => item.href);
+}
+
+/**
+ * Resolves visible sidebar items for a role, applying owner-configured overrides.
+ * Owner always retains full navigation access so they can never lock themselves out.
+ */
+export function getVisibleNavItems(
+  role: SalonRole,
+  overrides?: RoleNavOverrides | null,
+): NavItem[] {
+  if (role === "owner") {
+    return ACTIVE_NAV_ITEMS;
+  }
+  const roleOverride = overrides?.[role];
+  if (Array.isArray(roleOverride)) {
+    const allowed = new Set(roleOverride);
+    return ACTIVE_NAV_ITEMS.filter((item) => allowed.has(item.href));
+  }
+  return ACTIVE_NAV_ITEMS.filter(
+    (item) => !item.permission || hasPermission(role, item.permission),
+  );
+}

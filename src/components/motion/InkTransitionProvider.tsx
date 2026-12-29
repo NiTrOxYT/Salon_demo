@@ -7,10 +7,33 @@ import {
   type InkTransitionHandle,
 } from "@/components/ui/ink-transition";
 
+const WORKSPACE_PREFIXES = [
+  "/admin",
+  "/dashboard",
+  "/my-day",
+  "/appointments",
+  "/customers",
+  "/billing",
+  "/employees",
+  "/inventory",
+  "/expenses",
+  "/reports",
+  "/memberships",
+  "/notifications",
+  "/services",
+  "/settings",
+];
+
+function isWorkspacePath(pathname: string): boolean {
+  return WORKSPACE_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+}
+
 /**
  * Intercepts internal same-origin link clicks at the document capture phase so
- * every App Router page navigation plays the ink blot transition from the exact
- * click coordinates without rewriting individual <Link> components.
+ * public storefront navigations play the ink blot transition from the exact
+ * click coordinates. Skips workspace/admin pages so staff navigation stays instant.
  */
 export function InkTransitionProvider() {
   const router = useRouter();
@@ -64,6 +87,13 @@ export function InkTransitionProvider() {
       const currentPath = window.location.pathname + window.location.search;
       const nextPath = dest.pathname + dest.search;
       if (nextPath === currentPath) return;
+
+      if (
+        isWorkspacePath(window.location.pathname) ||
+        isWorkspacePath(dest.pathname)
+      ) {
+        return;
+      }
 
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         return;

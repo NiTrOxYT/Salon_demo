@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 const SESSION_COOKIE_NAME = "aveniq_salonos_session";
 const PROTECTED_PREFIXES = [
   "/dashboard",
+  "/my-day",
   "/appointments",
   "/customers",
   "/billing",

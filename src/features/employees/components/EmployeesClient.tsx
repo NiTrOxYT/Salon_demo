@@ -2,12 +2,20 @@
 
 import { useActionState, useRef, useState } from "react";
 import Link from "next/link";
-import { CalendarDays, CheckCircle2, ImagePlus, Loader2, Pencil, Plus, Trash2, UserCog } from "lucide-react";
+import { CalendarDays, CheckCircle2, ImagePlus, KeyRound, Loader2, Pencil, Plus, Trash2, UserCog } from "lucide-react";
 import {
   recordAttendanceAction,
   saveEmployeeProfileAction,
+  setEmployeeLoginAction,
+  setEmployeeLoginActiveAction,
   updateCommissionStatusAction,
 } from "../actions/employee.actions";
+import {
+  ROLE_LABELS,
+  type SalonRole,
+} from "@/config/permissions.config";
+import type { RoleNavOverrides } from "@/config/navigation.config";
+import { StaffRolePermissionsMatrix } from "./StaffRolePermissionsMatrix";
 import type {
   AttendanceRecord,
   CommissionLedgerItem,
@@ -130,6 +138,9 @@ interface EmployeesClientProps {
   attendance: AttendanceRecord[];
   todayDate: string;
   currencyCode: string;
+  timezone: string;
+  currentUserId: string;
+  roleNavOverrides: RoleNavOverrides;
   canManage: boolean;
 }
 
@@ -139,11 +150,15 @@ export function EmployeesClient({
   attendance,
   todayDate,
   currencyCode,
+  timezone,
+  currentUserId,
+  roleNavOverrides,
   canManage,
 }: EmployeesClientProps) {
-  const [tab, setTab] = useState<"team" | "commissions" | "attendance">("team");
+  const [tab, setTab] = useState<"team" | "commissions" | "attendance" | "access">("team");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<EmployeeProfileRecord | null>(null);
+  const [loginTarget, setLoginTarget] = useState<EmployeeProfileRecord | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string>("");
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const [processingAvatar, setProcessingAvatar] = useState(false);
@@ -201,19 +216,39 @@ export function EmployeesClient({
     initialResult,
   );
 
+  const [loginState, loginAction, isSavingLogin] = useActionState(
+    async (prev: ActionResult, fd: FormData) => {
+      const res = await setEmployeeLoginAction(prev, fd);
+      if (res.success) {
+        setLoginTarget(null);
+      }
+      return res;
+    },
+    initialResult,
+  );
+
   async function handleCommissionStatus(id: string, status: "approved" | "paid") {
     setActionError(null);
     const res = await updateCommissionStatusAction(id, status);
     if (!res.success) setActionError(res.error ?? "Update failed.");
   }
 
+  async function handleToggleLogin(emp: EmployeeProfileRecord) {
+    setActionError(null);
+    const res = await setEmployeeLoginActiveAction(emp.id, !emp.login_is_active);
+    if (!res.success) setActionError(res.error ?? "Could not update login status.");
+  }
+
+  const loginCount = employees.filter((e) => Boolean(e.user_id) && e.login_is_active).length;
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-xl border border-border bg-soft-oat/60 p-1">
+        <div className="inline-flex max-w-full overflow-x-auto rounded-xl border border-border bg-soft-oat/60 p-1">
           {(
             [
               ["team", `Team (${employees.length})`],
+              ["access", `Users & Roles (${loginCount})`],
               ["commissions", `Commissions (${commissions.length})`],
               ["attendance", "Attendance"],
             ] as const
@@ -222,7 +257,7 @@ export function EmployeesClient({
               key={key}
               type="button"
               onClick={() => setTab(key)}
-              className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              className={`shrink-0 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                 tab === key
                   ? "bg-warm-white text-deep-espresso shadow-[var(--shadow-soft)]"
                   : "text-muted-coffee hover:text-deep-espresso"
@@ -306,19 +341,35 @@ export function EmployeesClient({
                     </div>
                   </div>
                   {canManage ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => openEditDialog(emp)}
-                    >
-                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                      Edit
-                    </Button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setLoginTarget(emp)}
+                      >
+                        <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                        {emp.user_id ? "Login" : "Enable login"}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => openEditDialog(emp)}
+                      >
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                        Edit
+                      </Button>
+                    </div>
                   ) : null}
                 </div>
 
                 <div className="flex flex-wrap gap-2 text-xs">
+                  {emp.user_id ? (
+                    <Badge variant="sage">
+                      Login: {emp.login_email ?? "active"}
+                    </Badge>
+                  ) : null}
                   <Badge variant="caramel">
                     {MODEL_LABELS[emp.compensation_model]}
                   </Badge>
@@ -535,8 +586,14 @@ export function EmployeesClient({
                     <li key={a.id} className="flex items-center justify-between py-2.5 text-xs">
                       <div>
                         <p className="font-semibold text-deep-espresso">{a.employee_name}</p>
-                        <p className="text-muted-coffee">
+                        <p className="text-muted-coffee tabular-nums">
                           {formatShortDate(a.work_date)}
+                          {a.check_in_at
+                            ? `, in ${new Intl.DateTimeFormat("en-IN", { timeZone: timezone, hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(a.check_in_at))}`
+                            : ""}
+                          {a.check_out_at
+                            ? `, out ${new Intl.DateTimeFormat("en-IN", { timeZone: timezone, hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(a.check_out_at))}`
+                            : ""}
                           {a.notes ? ` · ${a.notes}` : ""}
                         </p>
                       </div>
@@ -549,6 +606,157 @@ export function EmployeesClient({
               )}
             </CardContent>
           </Card>
+        </div>
+      ) : null}
+
+      {tab === "access" ? (
+        <div className="space-y-5">
+          <Card className="overflow-hidden">
+            <CardHeader className="border-b border-border/80">
+              <CardTitle>Employee login accounts</CardTitle>
+              <CardDescription>
+                Manage staff sign-in access and roles for{" "}
+                <strong>/login</strong>. Customer portal accounts are managed
+                separately.
+              </CardDescription>
+            </CardHeader>
+            {employees.length === 0 ? (
+              <div className="p-6">
+                <EmptyState
+                  icon={KeyRound}
+                  title="No employees added yet"
+                  description="Add employees in the Team tab first, then enable their login accounts here."
+                />
+              </div>
+            ) : (
+              <div
+                tabIndex={0}
+                role="region"
+                aria-label="Employee login accounts"
+                className="responsive-table-wrapper"
+              >
+                <table className="responsive-table text-sm">
+                  <thead className="bg-soft-oat/60 text-left text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-coffee">
+                    <tr>
+                      <th className="px-5 py-3 border-b border-border">Employee</th>
+                      <th className="px-4 py-3 border-b border-border">Login email</th>
+                      <th className="px-4 py-3 border-b border-border">Role</th>
+                      <th className="px-4 py-3 border-b border-border">Access</th>
+                      <th className="px-4 py-3 border-b border-border">Last sign in</th>
+                      {canManage ? (
+                        <th className="px-5 py-3 border-b border-border text-right">
+                          Actions
+                        </th>
+                      ) : null}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/70">
+                    {employees.map((emp) => {
+                      const roleKey = emp.login_role as SalonRole | null;
+                      const isSelf = emp.user_id === currentUserId;
+                      const isOwner = emp.login_role === "owner";
+                      return (
+                        <tr key={emp.id}>
+                          <th scope="row" className="px-5 py-3 text-left">
+                            <div className="flex items-center gap-2.5">
+                              {emp.avatar_url ? (
+                                /* eslint-disable-next-line @next/next/no-img-element */
+                                <img
+                                  src={emp.avatar_url}
+                                  alt=""
+                                  className="h-8 w-8 shrink-0 rounded-full object-cover object-top border border-border"
+                                />
+                              ) : (
+                                <span
+                                  aria-hidden="true"
+                                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-soft-oat text-[11px] font-semibold text-caramel border border-border"
+                                >
+                                  {toInitials(emp.full_name)}
+                                </span>
+                              )}
+                              <div className="min-w-0">
+                                <p className="font-semibold text-deep-espresso truncate">
+                                  {emp.full_name}
+                                </p>
+                                {emp.title ? (
+                                  <p className="text-[11px] font-normal text-muted-coffee truncate">
+                                    {emp.title}
+                                  </p>
+                                ) : null}
+                              </div>
+                            </div>
+                          </th>
+                          <td data-label="Login email" className="px-4 py-3 text-xs text-deep-espresso">
+                            {emp.login_email ?? (
+                              <span className="text-muted-coffee">Not enabled</span>
+                            )}
+                          </td>
+                          <td data-label="Role" className="px-4 py-3 text-xs">
+                            {roleKey && ROLE_LABELS[roleKey] ? (
+                              <Badge variant={isOwner ? "caramel" : "neutral"}>
+                                {ROLE_LABELS[roleKey]}
+                              </Badge>
+                            ) : (
+                              <span className="text-muted-coffee">—</span>
+                            )}
+                          </td>
+                          <td data-label="Access" className="px-4 py-3 text-xs">
+                            {!emp.user_id ? (
+                              <Badge variant="neutral">No login</Badge>
+                            ) : emp.login_is_active ? (
+                              <Badge variant="sage">Active</Badge>
+                            ) : (
+                              <Badge variant="danger">Disabled</Badge>
+                            )}
+                          </td>
+                          <td data-label="Last sign in" className="px-4 py-3 text-xs tabular-nums text-muted-coffee">
+                            {emp.last_login_at
+                              ? new Intl.DateTimeFormat("en-IN", {
+                                  timeZone: timezone,
+                                  dateStyle: "medium",
+                                  timeStyle: "short",
+                                }).format(new Date(emp.last_login_at))
+                              : "Never"}
+                          </td>
+                          {canManage ? (
+                            <td data-label="Actions" className="px-5 py-3 text-right">
+                              <div className="inline-flex flex-wrap justify-end gap-2">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => setLoginTarget(emp)}
+                                >
+                                  <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                                  {emp.user_id ? "Edit role / password" : "Enable login"}
+                                </Button>
+                                {emp.user_id && !isSelf && !isOwner ? (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => handleToggleLogin(emp)}
+                                  >
+                                    {emp.login_is_active ? "Disable" : "Re-enable"}
+                                  </Button>
+                                ) : null}
+                              </div>
+                            </td>
+                          ) : null}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+
+          {/* Interactive Role x Tab Visibility Matrix */}
+          <StaffRolePermissionsMatrix
+            initialOverrides={roleNavOverrides}
+            canManage={canManage}
+          />
         </div>
       ) : null}
 
@@ -723,6 +931,105 @@ export function EmployeesClient({
               </Button>
             </div>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Employee Login Access Dialog */}
+      <Dialog
+        open={Boolean(loginTarget)}
+        onOpenChange={(open) => {
+          if (!open) setLoginTarget(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {loginTarget?.user_id
+                ? `Manage login for ${loginTarget.full_name}`
+                : `Enable login for ${loginTarget?.full_name ?? "employee"}`}
+            </DialogTitle>
+            <DialogDescription>
+              Employees sign in at <strong>/login</strong> to mark attendance and
+              view their assigned appointments in <strong>My Day</strong>.
+            </DialogDescription>
+          </DialogHeader>
+          {loginTarget ? (
+            <form key={loginTarget.id} action={loginAction} className="space-y-4">
+              <input type="hidden" name="employee_id" value={loginTarget.id} />
+              {loginState.error ? (
+                <p role="alert" className="rounded-lg border border-[#E7C0B8] bg-danger-soft px-3 py-2 text-xs text-danger">
+                  {loginState.error}
+                </p>
+              ) : null}
+              <div>
+                <Label htmlFor="login-email">Login email *</Label>
+                <Input
+                  id="login-email"
+                  name="email"
+                  type="email"
+                  autoComplete="off"
+                  defaultValue={loginTarget.login_email ?? loginTarget.email ?? ""}
+                  placeholder="stylist@yoursalon.com"
+                  required
+                />
+              </div>
+              <div>
+                <Label htmlFor="login-password">
+                  {loginTarget.user_id
+                    ? "New password (leave blank to keep current)"
+                    : "Password (min 8 characters) *"}
+                </Label>
+                <Input
+                  id="login-password"
+                  name="password"
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={loginTarget.user_id ? undefined : 8}
+                  required={!loginTarget.user_id}
+                  placeholder={loginTarget.user_id ? "Leave blank to keep" : "Create a strong password"}
+                />
+              </div>
+              <div>
+                <Label htmlFor="login-role">Role</Label>
+                <Select
+                  id="login-role"
+                  name="role"
+                  defaultValue={
+                    loginTarget.login_role && loginTarget.login_role !== "owner"
+                      ? loginTarget.login_role
+                      : "stylist"
+                  }
+                >
+                  <option value="stylist">Stylist (My Day, attendance, own chairs)</option>
+                  <option value="receptionist">Receptionist (Appointments, billing, CRM)</option>
+                  <option value="admin">Admin (Full operations)</option>
+                  <option value="accountant">Accountant (Billing &amp; reports)</option>
+                  <option value="inventory_manager">Inventory Manager (Stock &amp; suppliers)</option>
+                </Select>
+              </div>
+              <div className="flex justify-end gap-2 border-t border-border pt-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setLoginTarget(null)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={isSavingLogin}>
+                  {isSavingLogin ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      Saving…
+                    </>
+                  ) : loginTarget.user_id ? (
+                    "Save Login"
+                  ) : (
+                    "Create Login"
+                  )}
+                </Button>
+              </div>
+            </form>
+          ) : null}
         </DialogContent>
       </Dialog>
     </div>

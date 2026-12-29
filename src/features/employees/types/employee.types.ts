@@ -5,6 +5,11 @@ export type CompensationModel =
 
 export interface EmployeeProfileRecord {
   id: string;
+  user_id: string | null;
+  login_email: string | null;
+  login_role: string | null;
+  login_is_active: boolean;
+  last_login_at: string | null;
   employee_code: string | null;
   full_name: string;
   title: string | null;
@@ -43,6 +48,8 @@ export interface AttendanceRecord {
   employee_id: string;
   employee_name: string;
   work_date: string;
+  check_in_at: string | null;
+  check_out_at: string | null;
   status: "present" | "absent" | "half_day" | "leave" | "holiday";
   notes: string | null;
 }

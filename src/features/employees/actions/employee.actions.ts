@@ -1,9 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { requirePermission } from "@/lib/auth/session";
+import { hashPassword } from "@/lib/auth/password";
 import { recordAuditLog } from "@/lib/db/audit";
 import { getPool, query } from "@/lib/db/pool";
+import {
+  ACTIVE_NAV_ITEMS,
+  CONFIGURABLE_NAV_ROLES,
+  type RoleNavOverrides,
+} from "@/config/navigation.config";
 import type { ActionResult } from "@/types/common.types";
 import {
   attendanceSchema,
@@ -189,6 +196,267 @@ export async function updateCommissionStatusAction(
     return { success: false, error: "Could not update commission status." };
   }
 
+  revalidatePath("/employees");
+  return { success: true };
+}
+
+const staffLoginSchema = z.object({
+  employee_id: z.string().uuid("Select a valid employee."),
+  email: z.string().trim().email("Enter a valid login email.").max(120),
+  password: z
+    .string()
+    .min(8, "Password must be at least 8 characters.")
+    .max(128)
+    .optional()
+    .or(z.literal("")),
+  role: z.enum(["stylist", "receptionist", "admin", "accountant", "inventory_manager"]),
+});
+
+export async function setEmployeeLoginAction(
+  _prevState: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const session = await requirePermission("employees:manage");
+
+  const parsed = staffLoginSchema.safeParse({
+    employee_id: formData.get("employee_id"),
+    email: formData.get("email"),
+    password: String(formData.get("password") ?? ""),
+    role: formData.get("role") ?? "stylist",
+  });
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message ?? "Check login details.",
+    };
+  }
+
+  const client = await getPool().connect();
+  try {
+    await client.query("BEGIN");
+
+    const empRes = await client.query<{
+      id: string;
+      full_name: string;
+      branch_id: string | null;
+      user_id: string | null;
+    }>(
+      `SELECT id, full_name, branch_id, user_id
+       FROM public.employees
+       WHERE id = $1 AND salon_id = $2
+       LIMIT 1`,
+      [parsed.data.employee_id, session.salonId],
+    );
+    const emp = empRes.rows[0];
+    if (!emp) {
+      await client.query("ROLLBACK");
+      return { success: false, error: "Employee not found." };
+    }
+
+    const emailLower = parsed.data.email.toLowerCase();
+
+    if (emp.user_id) {
+      // Check email uniqueness against other users
+      const conflict = await client.query<{ id: string }>(
+        `SELECT id FROM public.users WHERE lower(email) = $1 AND id <> $2 LIMIT 1`,
+        [emailLower, emp.user_id],
+      );
+      if (conflict.rows[0]) {
+        await client.query("ROLLBACK");
+        return { success: false, error: "That email is already used by another account." };
+      }
+
+      if (parsed.data.password && parsed.data.password.length >= 8) {
+        await client.query(
+          `UPDATE public.users SET email = $1, password_hash = $2, is_active = true WHERE id = $3`,
+          [emailLower, hashPassword(parsed.data.password), emp.user_id],
+        );
+      } else {
+        await client.query(
+          `UPDATE public.users SET email = $1, is_active = true WHERE id = $2`,
+          [emailLower, emp.user_id],
+        );
+      }
+
+      await client.query(
+        `INSERT INTO public.salon_members (salon_id, user_id, default_branch_id, role, is_active, accepted_at)
+         VALUES ($1, $2, $3, $4::public.salon_role, true, now())
+         ON CONFLICT (salon_id, user_id) DO UPDATE SET
+           role = CASE WHEN public.salon_members.role = 'owner' THEN public.salon_members.role ELSE EXCLUDED.role END,
+           is_active = true`,
+        [session.salonId, emp.user_id, emp.branch_id ?? session.branchId, parsed.data.role],
+      );
+    } else {
+      if (!parsed.data.password || parsed.data.password.length < 8) {
+        await client.query("ROLLBACK");
+        return {
+          success: false,
+          error: "Enter a password (at least 8 characters) to create this login.",
+        };
+      }
+
+      const existing = await client.query<{ id: string }>(
+        `SELECT id FROM public.users WHERE lower(email) = $1 LIMIT 1`,
+        [emailLower],
+      );
+      if (existing.rows[0]) {
+        await client.query("ROLLBACK");
+        return {
+          success: false,
+          error: "That email is already registered. Choose a different email.",
+        };
+      }
+
+      const userRes = await client.query<{ id: string }>(
+        `INSERT INTO public.users (email, password_hash, full_name, is_active)
+         VALUES ($1, $2, $3, true)
+         RETURNING id`,
+        [emailLower, hashPassword(parsed.data.password), emp.full_name],
+      );
+      const userId = userRes.rows[0]!.id;
+
+      await client.query(
+        `INSERT INTO public.salon_members (salon_id, user_id, default_branch_id, role, is_active, accepted_at)
+         VALUES ($1, $2, $3, $4::public.salon_role, true, now())`,
+        [session.salonId, userId, emp.branch_id ?? session.branchId, parsed.data.role],
+      );
+
+      await client.query(
+        `UPDATE public.employees SET user_id = $1 WHERE id = $2 AND salon_id = $3`,
+        [userId, emp.id, session.salonId],
+      );
+    }
+
+    await recordAuditLog({
+      salonId: session.salonId,
+      actorUserId: session.userId,
+      action: emp.user_id ? "employee.login_updated" : "employee.login_created",
+      entityType: "employees",
+      entityId: emp.id,
+      afterState: { email: emailLower, role: parsed.data.role },
+    });
+
+    await client.query("COMMIT");
+  } catch {
+    await client.query("ROLLBACK");
+    return { success: false, error: "Could not save employee login." };
+  } finally {
+    client.release();
+  }
+
+  revalidatePath("/employees");
+  revalidatePath("/my-day");
+  return { success: true };
+}
+
+export async function setEmployeeLoginActiveAction(
+  employeeId: string,
+  nextActive: boolean,
+): Promise<ActionResult> {
+  const session = await requirePermission("employees:manage");
+
+  const client = await getPool().connect();
+  try {
+    await client.query("BEGIN");
+
+    const empRes = await client.query<{
+      id: string;
+      user_id: string | null;
+      role: string | null;
+    }>(
+      `SELECT e.id, e.user_id, sm.role::text AS role
+       FROM public.employees e
+       LEFT JOIN public.salon_members sm ON sm.user_id = e.user_id AND sm.salon_id = e.salon_id
+       WHERE e.id = $1 AND e.salon_id = $2
+       LIMIT 1`,
+      [employeeId, session.salonId],
+    );
+    const emp = empRes.rows[0];
+    if (!emp || !emp.user_id) {
+      await client.query("ROLLBACK");
+      return { success: false, error: "Employee does not have a login account." };
+    }
+    if (!nextActive && emp.user_id === session.userId) {
+      await client.query("ROLLBACK");
+      return { success: false, error: "You cannot disable your own login." };
+    }
+    if (!nextActive && emp.role === "owner") {
+      await client.query("ROLLBACK");
+      return { success: false, error: "Owner login cannot be disabled here." };
+    }
+
+    await client.query(
+      `UPDATE public.salon_members SET is_active = $1 WHERE salon_id = $2 AND user_id = $3`,
+      [nextActive, session.salonId, emp.user_id],
+    );
+    if (!nextActive) {
+      await client.query(
+        `UPDATE public.user_sessions SET revoked_at = now()
+         WHERE user_id = $1 AND revoked_at IS NULL`,
+        [emp.user_id],
+      );
+    }
+
+    await recordAuditLog({
+      salonId: session.salonId,
+      actorUserId: session.userId,
+      action: nextActive ? "employee.login_enabled" : "employee.login_disabled",
+      entityType: "employees",
+      entityId: emp.id,
+      afterState: { is_active: nextActive },
+    });
+
+    await client.query("COMMIT");
+  } catch {
+    await client.query("ROLLBACK");
+    return { success: false, error: "Could not update login status." };
+  } finally {
+    client.release();
+  }
+
+  revalidatePath("/employees");
+  revalidatePath("/my-day");
+  return { success: true };
+}
+
+export async function saveRoleNavOverridesAction(
+  overrides: RoleNavOverrides,
+): Promise<ActionResult> {
+  const session = await requirePermission("employees:manage");
+
+  const validHrefs = new Set(ACTIVE_NAV_ITEMS.map((item) => item.href));
+  const sanitized: RoleNavOverrides = {};
+
+  for (const role of CONFIGURABLE_NAV_ROLES) {
+    const rawList = overrides[role];
+    if (!Array.isArray(rawList)) continue;
+    sanitized[role] = Array.from(
+      new Set(rawList.filter((href): href is string => typeof href === "string" && validHrefs.has(href))),
+    );
+  }
+
+  try {
+    await query(
+      `INSERT INTO public.business_settings (salon_id, role_nav_overrides)
+       VALUES ($1, $2::jsonb)
+       ON CONFLICT (salon_id) DO UPDATE SET
+         role_nav_overrides = EXCLUDED.role_nav_overrides`,
+      [session.salonId, JSON.stringify(sanitized)],
+    );
+
+    await recordAuditLog({
+      salonId: session.salonId,
+      actorUserId: session.userId,
+      action: "roles.nav_overrides_updated",
+      entityType: "business_settings",
+      entityId: session.salonId,
+      afterState: sanitized,
+    });
+  } catch {
+    return { success: false, error: "Could not save tab permissions." };
+  }
+
+  revalidatePath("/", "layout");
   revalidatePath("/employees");
   return { success: true };
 }

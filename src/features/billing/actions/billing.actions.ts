@@ -256,8 +256,8 @@ export async function recordPaymentAction(
     await client.query(
       `UPDATE public.invoices
        SET amount_paid = $1,
-           status = $2,
-           paid_at = CASE WHEN $2 = 'paid' THEN COALESCE(paid_at, now()) ELSE paid_at END
+           status = $2::invoice_status,
+           paid_at = CASE WHEN $2::invoice_status = 'paid'::invoice_status THEN COALESCE(paid_at, now()) ELSE paid_at END
        WHERE id = $3`,
       [newAmountPaid, nextStatus, inv.id],
     );

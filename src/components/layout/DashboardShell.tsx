@@ -1,11 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
 import { Menu } from "lucide-react";
 import { Sidebar } from "@/components/layout/Sidebar";
+import { NotificationPrompt } from "@/components/layout/NotificationPrompt";
 import { BrandMark } from "@/components/shared/BrandMark";
-import { WorkspaceMotion } from "@/components/motion/MotionPrimitives";
 import type { AuthenticatedSession } from "@/types/common.types";
 
 interface DashboardShellProps {
@@ -14,7 +13,6 @@ interface DashboardShellProps {
 }
 
 export function DashboardShell({ session, children }: DashboardShellProps) {
-  const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -30,35 +28,37 @@ export function DashboardShell({ session, children }: DashboardShellProps) {
   }, [mobileMenuOpen]);
 
   return (
-    <div className="min-h-dvh bg-ivory overflow-x-clip">
+    <div className="min-h-dvh bg-[var(--color-alabaster)] overflow-x-clip">
       <Sidebar
         salonName={session.salonName}
         branchName={session.branchName}
         userName={session.fullName}
         role={session.role}
+        roleNavOverrides={session.roleNavOverrides}
         isOpen={mobileMenuOpen}
         onClose={() => setMobileMenuOpen(false)}
       />
 
-      {/* Mobile Topbar */}
-      <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-border bg-warm-white/95 px-4 backdrop-blur-sm lg:hidden">
+      {/* Mobile Topbar — solid obsidian, zero backdrop-blur for smooth Android scroll */}
+      <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-warm-white/10 bg-[var(--color-obsidian-espresso)] px-4 lg:hidden">
         <button
           type="button"
           onClick={() => setMobileMenuOpen(true)}
           aria-label="Open navigation menu"
           aria-expanded={mobileMenuOpen}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] border border-border bg-warm-white text-deep-espresso hover:bg-soft-oat cursor-pointer"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] border border-warm-white/18 text-warm-white hover:bg-warm-white/10 cursor-pointer"
         >
           <Menu className="h-4 w-4" aria-hidden="true" />
         </button>
-        <BrandMark />
+        <BrandMark tone="light" />
         <div className="w-9" aria-hidden="true" />
       </header>
 
       {/* Main Content Area */}
       <main className="lg:pl-64 min-w-0">
-        <div className="mx-auto max-w-[1380px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-          <WorkspaceMotion routeKey={pathname}>{children}</WorkspaceMotion>
+        <div className="mx-auto max-w-[1380px] px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
+          <NotificationPrompt />
+          {children}
         </div>
       </main>
     </div>

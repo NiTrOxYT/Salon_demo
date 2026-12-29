@@ -69,8 +69,9 @@ export async function listAppointmentsInRange(
        JOIN public.appointments a ON a.id = aps.appointment_id
        WHERE a.salon_id = $1
          AND a.starts_at >= $2
-         AND a.starts_at <= $3`,
-      [salonId, startIso, endIso],
+         AND a.starts_at <= $3
+         ${employeeClause}`,
+      params,
     ),
   ]);
 

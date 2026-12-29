@@ -1,38 +1,55 @@
 import type { Metadata } from "next";
-import { requireSession } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import { resolveDateRange } from "@/lib/formatting/dates";
 import { getFinancialReport, ReportsClient } from "@/features/reports";
 
 export const metadata: Metadata = {
-  title: "Financial Reports",
+  title: "Reports & Analytics",
 };
 
-export default async function ReportsPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ range?: string }>;
-}) {
-  const session = await requireSession();
+interface ReportsPageProps {
+  searchParams: Promise<{
+    range?: string;
+    from?: string;
+    to?: string;
+    employee?: string;
+    category?: string;
+    method?: string;
+  }>;
+}
+
+export default async function ReportsPage({ searchParams }: ReportsPageProps) {
+  const session = await requirePermission("reports:view");
   const params = await searchParams;
-  const range = resolveDateRange(params.range);
-  const report = await getFinancialReport(session.salonId, range);
+  const range = resolveDateRange(params.range, params.from, params.to);
+  const report = await getFinancialReport(session.salonId, range, {
+    employeeId: params.employee,
+    categoryId: params.category,
+    paymentMethod: params.method,
+  });
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="font-serif text-3xl sm:text-4xl font-medium tracking-[-0.02em] text-deep-espresso leading-tight">
-          Financial Reports
+    <div className="space-y-8">
+      <div className="space-y-1.5">
+        <h1 className="font-display text-[clamp(2rem,3.6vw,3rem)] font-semibold leading-[0.98] tracking-[-0.035em] text-[var(--color-obsidian-espresso)]">
+          Reports and analytics
+          <span className="text-[var(--color-signal-terracotta)]">.</span>
         </h1>
-        <p className="mt-1 text-xs text-muted-coffee">
-          Reconcile payment methods, operating expenses, outstanding balances,
-          and daily operating profit with CSV export.
+        <p className="text-[13.5px] text-muted-coffee">
+          Full financial reconciliation, service demand, team output, and
+          exportable CSV reports for {session.salonName}.
         </p>
       </div>
 
       <ReportsClient
         report={report}
         currentPreset={range.preset}
+        fromValue={range.startDateParam}
+        toValue={range.endDateParam}
         rangeLabel={range.label}
+        employeeFilter={params.employee ?? ""}
+        categoryFilter={params.category ?? ""}
+        paymentMethodFilter={params.method ?? ""}
         currencyCode={session.currencyCode}
       />
     </div>

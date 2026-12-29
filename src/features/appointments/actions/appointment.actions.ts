@@ -226,8 +226,8 @@ export async function updateAppointmentStatusAction(
   try {
     const res = await query(
       `UPDATE public.appointments
-       SET status = $1,
-           cancellation_reason = CASE WHEN $1 = 'cancelled' THEN NULLIF($2, '') ELSE cancellation_reason END
+       SET status = $1::appointment_status,
+           cancellation_reason = CASE WHEN $1::appointment_status = 'cancelled'::appointment_status THEN NULLIF($2, '') ELSE cancellation_reason END
        WHERE id = $3 AND salon_id = $4`,
       [
         parsed.data.status,

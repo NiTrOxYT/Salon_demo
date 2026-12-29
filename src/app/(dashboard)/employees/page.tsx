@@ -41,6 +41,9 @@ export default async function EmployeesPage() {
         attendance={attendance}
         todayDate={format(new Date(), "yyyy-MM-dd")}
         currencyCode={session.currencyCode}
+        timezone={session.timezone}
+        currentUserId={session.userId}
+        roleNavOverrides={session.roleNavOverrides}
         canManage={canManage}
       />
     </div>

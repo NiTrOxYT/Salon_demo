@@ -5,7 +5,7 @@ import { getPublicSalon } from "@/lib/db/public-salon";
 import { getCustomerSession } from "@/lib/auth/customer-session";
 import { checkRateLimit } from "@/lib/utils/rate-limit";
 import { getAvailableSlotsForDate } from "@/features/appointments/services/availability.service";
-import { createInAppNotification } from "@/features/notifications/services/notification.service";
+import { notifyBookingRecipients } from "@/features/notifications/services/notification.service";
 
 export const dynamic = "force-dynamic";
 
@@ -83,10 +83,11 @@ export async function POST(request: Request) {
     );
   }
 
-  const assignedEmployeeId =
-    parsed.data.employee_id === "any"
-      ? matchingSlot.availableEmployeeIds[0]!
-      : parsed.data.employee_id;
+  const isAnyStylist = parsed.data.employee_id === "any";
+  const assignedEmployeeId = isAnyStylist ? null : parsed.data.employee_id;
+  const candidateEmployeeIds = isAnyStylist
+    ? matchingSlot.availableEmployeeIds
+    : [parsed.data.employee_id];
 
   const loggedInCustomer = await getCustomerSession();
 
@@ -141,15 +142,16 @@ export async function POST(request: Request) {
 
     const apptRes = await client.query<{ id: string }>(
       `INSERT INTO public.appointments (
-         salon_id, branch_id, customer_id, employee_id, source, status,
-         starts_at, ends_at, blocked_until, booked_total, notes
-       ) VALUES ($1,$2,$3,$4,'online','booked',$5,$6,$7,$8,NULLIF($9,''))
+         salon_id, branch_id, customer_id, employee_id, candidate_employee_ids,
+         source, status, starts_at, ends_at, blocked_until, booked_total, notes
+       ) VALUES ($1,$2,$3,$4,$5::uuid[],'online','booked',$6,$7,$8,$9,NULLIF($10,''))
        RETURNING id`,
       [
         salon.id,
         salon.branch_id,
         customerId,
         assignedEmployeeId,
+        candidateEmployeeIds,
         matchingSlot.startsAtIso,
         matchingSlot.endsAtIso,
         matchingSlot.blockedUntilIso,
@@ -180,11 +182,17 @@ export async function POST(request: Request) {
 
     await client.query("COMMIT");
 
-    await createInAppNotification({
+    await notifyBookingRecipients({
       salonId: salon.id,
-      title: `New online booking: ${parsed.data.customer_name}`,
-      body: `${svcRes.rows.map((s) => s.name).join(", ")} on ${dateStr} at ${matchingSlot.label}.`,
-      linkPath: `/appointments?view=day&date=${dateStr}`,
+      employeeIds: candidateEmployeeIds,
+      title: isAnyStylist
+        ? `Open booking request: ${parsed.data.customer_name}`
+        : `New booking request: ${parsed.data.customer_name}`,
+      body: `${svcRes.rows.map((s) => s.name).join(", ")} on ${dateStr} at ${matchingSlot.label}.${
+        isAnyStylist ? " Any available stylist or admin can accept." : " Waiting for confirmation."
+      }`,
+      linkPath: "/my-day",
+      adminLinkPath: `/appointments?view=day&date=${dateStr}`,
     });
 
     return NextResponse.json(

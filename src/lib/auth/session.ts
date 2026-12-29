@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import type { Permission, SalonRole } from "@/config/permissions.config";
+import type { RoleNavOverrides } from "@/config/navigation.config";
 import { isDatabaseConfigured, query } from "@/lib/db/pool";
 import { hasPermission } from "@/lib/permissions/check-permission";
 import { generateSessionToken, hashOpaqueToken } from "@/lib/auth/password";
@@ -23,6 +24,7 @@ interface SessionRow {
   branch_id: string | null;
   branch_name: string | null;
   role: SalonRole;
+  role_nav_overrides: RoleNavOverrides | null;
 }
 
 export async function createSession(
@@ -95,12 +97,14 @@ export const getAuthenticatedSession = cache(
         s.timezone,
         b.id AS branch_id,
         b.name AS branch_name,
-        sm.role
+        sm.role,
+        bs.role_nav_overrides
       FROM public.user_sessions us
       JOIN public.users u ON u.id = us.user_id AND u.is_active = true
       JOIN public.salon_members sm ON sm.user_id = u.id AND sm.is_active = true
       JOIN public.salons s ON s.id = sm.salon_id AND s.is_active = true
       LEFT JOIN public.branches b ON b.id = sm.default_branch_id AND b.salon_id = s.id
+      LEFT JOIN public.business_settings bs ON bs.salon_id = s.id
       WHERE us.token_hash = $1
         AND us.revoked_at IS NULL
         AND us.expires_at > now()
@@ -127,6 +131,7 @@ export const getAuthenticatedSession = cache(
       branchId: row.branch_id,
       branchName: row.branch_name,
       role: row.role,
+      roleNavOverrides: row.role_nav_overrides ?? {},
     };
   },
 );

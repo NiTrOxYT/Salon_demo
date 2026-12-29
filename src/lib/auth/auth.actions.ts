@@ -67,10 +67,23 @@ export async function signInAction(
   ]);
 
   const rawNext = String(formData.get("next") ?? "/dashboard");
-  const safeNext =
+  let safeNext =
     rawNext.startsWith("/") && !rawNext.startsWith("//")
       ? rawNext
       : "/dashboard";
+
+  // Send stylists straight to their self-service attendance & appointments view
+  if (safeNext === "/dashboard") {
+    const memberRes = await query<{ role: string }>(
+      `SELECT role::text AS role FROM public.salon_members
+       WHERE user_id = $1 AND is_active = true
+       ORDER BY created_at ASC LIMIT 1`,
+      [user.id],
+    );
+    if (memberRes.rows[0]?.role === "stylist") {
+      safeNext = "/my-day";
+    }
+  }
 
   revalidatePath("/", "layout");
   redirect(safeNext);

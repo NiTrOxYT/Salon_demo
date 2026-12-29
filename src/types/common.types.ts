@@ -1,4 +1,5 @@
 import type { SalonRole } from "@/config/permissions.config";
+import type { RoleNavOverrides } from "@/config/navigation.config";
 
 export interface AuthenticatedSession {
   userId: string;
@@ -13,6 +14,7 @@ export interface AuthenticatedSession {
   branchId: string | null;
   branchName: string | null;
   role: SalonRole;
+  roleNavOverrides: RoleNavOverrides;
 }
 
 export interface ActionResult<T = void> {
