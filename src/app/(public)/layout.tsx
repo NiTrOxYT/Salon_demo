@@ -3,6 +3,7 @@ import { getPublicSalon } from "@/lib/db/public-salon";
 import { getCustomerSession } from "@/lib/auth/customer-session";
 import { ScrollProgressRail } from "@/components/motion/MotionPrimitives";
 import { PublicHeaderNav } from "./PublicHeaderNav";
+import { SalonFooter } from "@/components/salon-site/SalonFooter";
 
 export const dynamic = "force-dynamic";
 
@@ -58,55 +59,14 @@ export default async function PublicPortalLayout({
         {children}
       </main>
 
-      <footer className="border-t border-[var(--color-obsidian-espresso)]/12 bg-[var(--color-alabaster)] py-10">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-start justify-between gap-6 px-5 sm:px-10 lg:px-16 text-[13.5px] text-muted-coffee">
-          <div className="space-y-1">
-            <p className="font-display text-lg font-extrabold uppercase tracking-[-0.025em] text-[var(--color-obsidian-espresso)]">
-              {salonName}
-            </p>
-            {salon?.address ? <p>{salon.address}</p> : null}
-            {salon?.phone ? (
-              <p className="tabular-nums">
-                <a
-                  href={`tel:${salon.phone}`}
-                  className="hover:text-[var(--color-signal-terracotta)] transition-colors"
-                >
-                  {salon.phone}
-                </a>
-              </p>
-            ) : null}
-          </div>
-          <div className="flex flex-wrap items-center gap-6">
-            <Link
-              href="/"
-              className="hover:text-[var(--color-obsidian-espresso)] transition-colors"
-            >
-              Home
-            </Link>
-            <Link
-              href="/menu"
-              className="hover:text-[var(--color-obsidian-espresso)] transition-colors"
-            >
-              Menu
-            </Link>
-            <Link
-              href="/stylists"
-              className="hover:text-[var(--color-obsidian-espresso)] transition-colors"
-            >
-              Stylists
-            </Link>
-            <Link
-              href="/login"
-              className="font-semibold text-[var(--color-obsidian-espresso)] underline hover:text-[var(--color-signal-terracotta)] transition-colors"
-            >
-              Staff sign in
-            </Link>
-            <span className="text-muted-coffee/75">
-              Powered by AVENIQ SalonOS
-            </span>
-          </div>
-        </div>
-      </footer>
+      <SalonFooter
+        salonName={salonName}
+        branchName={salon?.branch_name}
+        address={salon?.address}
+        phone={salon?.phone}
+        email={salon?.email}
+        year={new Date().getFullYear()}
+      />
     </div>
   );
 }

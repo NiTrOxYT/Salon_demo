@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
+import { Shuffle } from "@/components/ui/Shuffle";
 
 if (typeof window !== "undefined") {
   gsap.registerPlugin(ScrollTrigger);
@@ -297,12 +298,50 @@ export function ParallaxComponent({
               >
                 {(headlineLines ?? [title]).map((line) => (
                   <span key={line} className="block">
-                    {line}
+                    <Shuffle
+                      text={line}
+                      tag="span"
+                      textAlign="left"
+                      effect="slide"
+                      shuffleDirection="up"
+                      animationMode="random"
+                      duration={0.42}
+                      maxDelay={0.55}
+                      shuffleTimes={1}
+                      ease="power3.out"
+                      threshold={0.01}
+                      rootMargin="0px"
+                      triggerOnce
+                      triggerOnHover
+                      loop
+                      loopDelay={5.5}
+                      accentColor="#E25A2B"
+                      respectReducedMotion
+                    />
                   </span>
                 ))}
                 {(headlineAccent ?? accentTitle) ? (
                   <span className="block text-[var(--color-signal-terracotta)]">
-                    {headlineAccent ?? accentTitle}
+                    <Shuffle
+                      text={headlineAccent ?? accentTitle ?? ""}
+                      tag="span"
+                      textAlign="left"
+                      effect="slide"
+                      shuffleDirection="up"
+                      animationMode="random"
+                      duration={0.42}
+                      maxDelay={0.55}
+                      shuffleTimes={1}
+                      ease="power3.out"
+                      threshold={0.01}
+                      rootMargin="0px"
+                      triggerOnce
+                      triggerOnHover
+                      loop
+                      loopDelay={6.5}
+                      accentColor="#FFFDF8"
+                      respectReducedMotion
+                    />
                   </span>
                 ) : null}
               </h1>

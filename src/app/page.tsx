@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight, MapPin, Phone, Mail, Clock, Scissors } from "lucide-react";
+import { ArrowUpRight, MapPin, Phone, Clock, Scissors } from "lucide-react";
 import { query } from "@/lib/db/pool";
 import { getPublicSalon } from "@/lib/db/public-salon";
 import { formatCurrency, formatDuration } from "@/lib/formatting/currency";
@@ -15,6 +15,8 @@ import {
   type MenuCategoryGroup,
 } from "@/components/salon-site/MenuAccordion";
 import { ChairPassCard } from "@/components/salon-site/ChairPassCard";
+import { SalonOpeningIntro } from "@/components/salon-site/SalonOpeningIntro";
+import { SalonFooter } from "@/components/salon-site/SalonFooter";
 import { ScrollProgressRail } from "@/components/motion/MotionPrimitives";
 
 export const dynamic = "force-dynamic";
@@ -211,6 +213,7 @@ export default async function SalonHomePage() {
 
   return (
     <div className="min-h-dvh bg-[var(--color-alabaster)] text-[var(--color-obsidian-espresso)]">
+      <SalonOpeningIntro salonName={salonName} />
       <ScrollProgressRail />
       {/* Scroll-aware Header — transparent over hero, obsidian once scrolled */}
       <SalonHeader salonName={salonName} />
@@ -616,75 +619,15 @@ export default async function SalonHomePage() {
         </SalonEditorialMotion>
       </main>
 
-      {/* Clean Architectural Footer */}
-      <footer
+      <SalonFooter
         id="visit"
-        className="border-t border-[var(--color-obsidian-espresso)]/12 bg-[var(--color-alabaster)] py-12 scroll-mt-16"
-      >
-        <div className="mx-auto max-w-[1440px] px-5 sm:px-10 lg:px-16">
-          <div className="flex flex-col gap-8 md:flex-row md:items-start md:justify-between">
-            <div className="space-y-3 max-w-sm">
-              <p className="font-display text-2xl font-black uppercase tracking-[-0.03em] text-[var(--color-obsidian-espresso)]">
-                {salonName}
-              </p>
-              <div className="space-y-1.5 text-[13.5px] text-muted-coffee">
-                {salon?.address ? <p>{salon.address}</p> : null}
-                {salon?.phone ? (
-                  <p className="tabular-nums">
-                    <a
-                      href={`tel:${salon.phone}`}
-                      className="hover:text-[var(--color-signal-terracotta)] transition-colors"
-                    >
-                      {salon.phone}
-                    </a>
-                  </p>
-                ) : null}
-                {salon?.email ? (
-                  <p className="flex items-center gap-1.5">
-                    <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <a
-                      href={`mailto:${salon.email}`}
-                      className="break-all hover:text-[var(--color-signal-terracotta)] transition-colors"
-                    >
-                      {salon.email}
-                    </a>
-                  </p>
-                ) : null}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-x-7 gap-y-3 text-[13.5px] font-medium text-muted-coffee">
-              <Link
-                href="/booking"
-                className="hover:text-[var(--color-obsidian-espresso)] transition-colors"
-              >
-                Online booking
-              </Link>
-              <Link
-                href="/menu"
-                className="hover:text-[var(--color-obsidian-espresso)] transition-colors"
-              >
-                Menu
-              </Link>
-              <Link
-                href="/stylists"
-                className="hover:text-[var(--color-obsidian-espresso)] transition-colors"
-              >
-                Stylists
-              </Link>
-              <Link
-                href="/login"
-                className="font-semibold text-[var(--color-obsidian-espresso)] underline hover:text-[var(--color-signal-terracotta)] transition-colors"
-              >
-                Staff sign in
-              </Link>
-              <span className="text-muted-coffee/75">
-                Powered by AVENIQ SalonOS
-              </span>
-            </div>
-          </div>
-        </div>
-      </footer>
+        salonName={salonName}
+        branchName={branchName}
+        address={salon?.address}
+        phone={salon?.phone}
+        email={salon?.email}
+        year={new Date().getFullYear()}
+      />
     </div>
   );
 }
