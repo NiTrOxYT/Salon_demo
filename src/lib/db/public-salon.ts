@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { query } from "@/lib/db/pool";
 
 export interface PublicSalonContext {
@@ -17,9 +18,8 @@ export interface PublicSalonContext {
  * Resolves the active public-booking-enabled salon tenant.
  * Uses optional slug param for multi-tenant booking URLs (defaults to first active public salon).
  */
-export async function getPublicSalon(
-  slug?: string,
-): Promise<PublicSalonContext | null> {
+export const getPublicSalon = cache(
+  async (slug?: string): Promise<PublicSalonContext | null> => {
   const params: unknown[] = [];
   let slugFilter = "";
   if (slug) {
@@ -41,4 +41,4 @@ export async function getPublicSalon(
     params,
   );
   return rows[0] ?? null;
-}
+});

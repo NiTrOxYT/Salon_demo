@@ -55,11 +55,13 @@ export function SalonEditorialMotion({
     const vhInit =
       window.innerHeight || document.documentElement.clientHeight || 800;
     const pendingReveals: HTMLElement[] = [];
+    // Batch ALL reads first before writing any inline style
+    const revealTops = reveals.map((el) => el.getBoundingClientRect().top);
 
-    for (const el of reveals) {
-      const rect = el.getBoundingClientRect();
-      // Reveal immediately if already above/inside viewport on mount
-      if (rect.top < vhInit * 0.96) {
+    for (let i = 0; i < reveals.length; i++) {
+      const el = reveals[i]!;
+      const top = revealTops[i] ?? 0;
+      if (top < vhInit * 0.96) {
         revealed.add(el);
         continue;
       }
@@ -209,21 +211,26 @@ export function SalonEditorialMotion({
 
     const tick = () => {
       rafId = 0;
+      // Read ALL layout values BEFORE writing any transforms or transitions
       const near = computeTargets();
-      const moving = applyTransforms(false);
-      // Also rescue any reveal element scrolled rapidly past without intersecting
+      const toShow: HTMLElement[] = [];
       if (pendingReveals.length > 0) {
         const vh =
           window.innerHeight || document.documentElement.clientHeight || 800;
         for (const el of pendingReveals) {
           if (revealed.has(el)) continue;
-          const top = el.getBoundingClientRect().top;
-          if (top < vh * 0.94) {
-            io?.unobserve(el);
-            showElement(el, 0);
+          if (el.getBoundingClientRect().top < vh * 0.94) {
+            toShow.push(el);
           }
         }
       }
+
+      const moving = applyTransforms(false);
+      for (const el of toShow) {
+        io?.unobserve(el);
+        showElement(el, 0);
+      }
+
       if (near && moving) {
         rafId = requestAnimationFrame(tick);
       }
@@ -233,27 +240,19 @@ export function SalonEditorialMotion({
       if (!rafId) rafId = requestAnimationFrame(tick);
     };
 
-    // Snap initial frame immediately so first paint has zero jump
-    computeTargets();
-    applyTransforms(true);
-
-    const onLoad = () => {
-      computeTargets();
-      schedule();
-    };
+    // Defer initial read/write into next animation frame so mount never thrashes sibling GSAP hooks
+    schedule();
 
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule, { passive: true });
-    window.addEventListener("load", onLoad, { once: true });
-    document.fonts?.ready.then(onLoad).catch(() => {});
-    const timer = window.setTimeout(onLoad, 400);
+    window.addEventListener("load", schedule, { once: true });
+    document.fonts?.ready.then(schedule).catch(() => {});
 
     return () => {
       io?.disconnect();
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
-      window.removeEventListener("load", onLoad);
-      window.clearTimeout(timer);
+      window.removeEventListener("load", schedule);
       if (rafId) cancelAnimationFrame(rafId);
     };
   }, []);

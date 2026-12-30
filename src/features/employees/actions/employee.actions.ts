@@ -64,6 +64,12 @@ export async function saveEmployeeProfileAction(
     parsed.data.is_active,
   ];
 
+  let auditEntry: {
+    action: string;
+    entityId: string;
+    afterState: Record<string, unknown>;
+  } | null = null;
+
   const client = await getPool().connect();
   try {
     await client.query("BEGIN");
@@ -76,14 +82,14 @@ export async function saveEmployeeProfileAction(
          WHERE id=$14 AND salon_id=$15`,
         [...values, parsed.data.id, session.salonId],
       );
-      await recordAuditLog({
-        salonId: session.salonId,
-        actorUserId: session.userId,
+      auditEntry = {
         action: "employee.updated",
-        entityType: "employees",
         entityId: parsed.data.id,
-        afterState: { full_name: parsed.data.full_name, compensation_model: parsed.data.compensation_model },
-      });
+        afterState: {
+          full_name: parsed.data.full_name,
+          compensation_model: parsed.data.compensation_model,
+        },
+      };
     } else {
       const empRes = await client.query<{ id: string }>(
         `INSERT INTO public.employees (
@@ -106,14 +112,11 @@ export async function saveEmployeeProfileAction(
           );
         }
       }
-      await recordAuditLog({
-        salonId: session.salonId,
-        actorUserId: session.userId,
+      auditEntry = {
         action: "employee.created",
-        entityType: "employees",
         entityId: empId,
         afterState: { full_name: parsed.data.full_name },
-      });
+      };
     }
     await client.query("COMMIT");
   } catch {
@@ -121,6 +124,17 @@ export async function saveEmployeeProfileAction(
     return { success: false, error: "Could not save employee profile." };
   } finally {
     client.release();
+  }
+
+  if (auditEntry) {
+    await recordAuditLog({
+      salonId: session.salonId,
+      actorUserId: session.userId,
+      action: auditEntry.action,
+      entityType: "employees",
+      entityId: auditEntry.entityId,
+      afterState: auditEntry.afterState,
+    });
   }
 
   revalidatePath("/employees");
@@ -231,6 +245,7 @@ export async function setEmployeeLoginAction(
     };
   }
 
+  let loginAudit: { action: string; entityId: string; email: string } | null = null;
   const client = await getPool().connect();
   try {
     await client.query("BEGIN");
@@ -327,21 +342,28 @@ export async function setEmployeeLoginAction(
       );
     }
 
-    await recordAuditLog({
-      salonId: session.salonId,
-      actorUserId: session.userId,
-      action: emp.user_id ? "employee.login_updated" : "employee.login_created",
-      entityType: "employees",
-      entityId: emp.id,
-      afterState: { email: emailLower, role: parsed.data.role },
-    });
-
     await client.query("COMMIT");
+    loginAudit = {
+      action: emp.user_id ? "employee.login_updated" : "employee.login_created",
+      entityId: emp.id,
+      email: emailLower,
+    };
   } catch {
     await client.query("ROLLBACK");
     return { success: false, error: "Could not save employee login." };
   } finally {
     client.release();
+  }
+
+  if (loginAudit) {
+    await recordAuditLog({
+      salonId: session.salonId,
+      actorUserId: session.userId,
+      action: loginAudit.action,
+      entityType: "employees",
+      entityId: loginAudit.entityId,
+      afterState: { email: loginAudit.email, role: parsed.data.role },
+    });
   }
 
   revalidatePath("/employees");
@@ -355,6 +377,7 @@ export async function setEmployeeLoginActiveAction(
 ): Promise<ActionResult> {
   const session = await requirePermission("employees:manage");
 
+  let toggleAuditId: string | null = null;
   const client = await getPool().connect();
   try {
     await client.query("BEGIN");
@@ -397,21 +420,24 @@ export async function setEmployeeLoginActiveAction(
       );
     }
 
-    await recordAuditLog({
-      salonId: session.salonId,
-      actorUserId: session.userId,
-      action: nextActive ? "employee.login_enabled" : "employee.login_disabled",
-      entityType: "employees",
-      entityId: emp.id,
-      afterState: { is_active: nextActive },
-    });
-
     await client.query("COMMIT");
+    toggleAuditId = emp.id;
   } catch {
     await client.query("ROLLBACK");
     return { success: false, error: "Could not update login status." };
   } finally {
     client.release();
+  }
+
+  if (toggleAuditId) {
+    await recordAuditLog({
+      salonId: session.salonId,
+      actorUserId: session.userId,
+      action: nextActive ? "employee.login_enabled" : "employee.login_disabled",
+      entityType: "employees",
+      entityId: toggleAuditId,
+      afterState: { is_active: nextActive },
+    });
   }
 
   revalidatePath("/employees");

@@ -36,14 +36,36 @@ const ibmPlexMono = IBM_Plex_Mono({
   variable: "--font-plex-mono",
   weight: ["400", "500"],
   display: "swap",
+  preload: false,
 });
 
+const SITE_URL =
+  process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://salon-demo.theaveniq.site";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: {
     default: `${APP_CONFIG.productName} — Salon Management SaaS`,
     template: `%s | ${APP_CONFIG.productName}`,
   },
   description: APP_CONFIG.description,
+  openGraph: {
+    type: "website",
+    siteName: "Ayandeep Salon",
+    images: [
+      {
+        url: "/images/og-preview.jpg",
+        width: 1200,
+        height: 630,
+        type: "image/jpeg",
+        alt: "Ayandeep Salon — Hair, skin, and grooming studio in Kolkata",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    images: ["/images/og-preview.jpg"],
+  },
 };
 
 export default function RootLayout({

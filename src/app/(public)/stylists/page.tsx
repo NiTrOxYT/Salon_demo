@@ -22,7 +22,13 @@ export default async function PublicStylistsPage() {
     bio: string | null;
     avatar_url: string | null;
   }>(
-    `SELECT id, full_name, title, bio, avatar_url FROM public.employees
+    `SELECT id, full_name, title, bio,
+            CASE
+              WHEN avatar_url LIKE 'data:%'
+                THEN '/api/employees/' || id || '/avatar?v=' || left(md5(avatar_url), 10)
+              ELSE avatar_url
+            END AS avatar_url
+     FROM public.employees
      WHERE salon_id = $1 AND is_active = true AND is_bookable = true
      ORDER BY full_name ASC`,
     [salon.id],

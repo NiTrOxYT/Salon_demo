@@ -263,6 +263,8 @@ export function ParallaxComponent({
               <img
                 src={portraitSrc}
                 alt={`${title} ${accentTitle ?? ""}`.trim()}
+                width={864}
+                height={1152}
                 loading="eager"
                 fetchPriority="high"
                 className="h-full w-full object-cover object-top"

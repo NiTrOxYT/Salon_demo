@@ -108,6 +108,7 @@ export function ChairPassCard({
                   alt=""
                   width={32}
                   height={32}
+                  loading="lazy"
                   className="h-8 w-8 shrink-0 object-contain"
                 />
                 <div className="min-w-0">
@@ -207,6 +208,7 @@ export function ChairPassCard({
                             alt=""
                             width={20}
                             height={20}
+                            loading="lazy"
                             className="h-5 w-5 rounded-full object-cover object-top"
                           />
                         ) : null}

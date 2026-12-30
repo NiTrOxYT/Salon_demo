@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowUpRight, MapPin, Phone, Clock, Scissors } from "lucide-react";
 import { query } from "@/lib/db/pool";
@@ -20,6 +21,43 @@ import { SalonFooter } from "@/components/salon-site/SalonFooter";
 import { ScrollProgressRail } from "@/components/motion/MotionPrimitives";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const salon = await getPublicSalon();
+  const name = salon?.name ?? "Salon Studio";
+  const city =
+    salon?.address?.split(",")[1]?.trim() ||
+    salon?.address?.split(",")[0]?.trim() ||
+    "";
+  const title = city ? `${name} — ${city}` : name;
+  const description = `Book hair, skin, grooming, and spa appointments online at ${name}${city ? ` in ${city}` : ""}. Pick your stylist and exact time slot with instant confirmation.`;
+  return {
+    title,
+    description,
+    openGraph: {
+      type: "website",
+      url: "/",
+      siteName: name,
+      title,
+      description,
+      images: [
+        {
+          url: "/images/og-preview.jpg",
+          width: 1200,
+          height: 630,
+          type: "image/jpeg",
+          alt: `${name} — Hair, skin, and grooming studio${city ? ` in ${city}` : ""}`,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: ["/images/og-preview.jpg"],
+    },
+  };
+}
 
 interface PublicServiceRow {
   id: string;
@@ -157,7 +195,12 @@ export default async function SalonHomePage() {
         [salon.id],
       ),
       query<PublicStylistRow>(
-        `SELECT id, full_name, title, bio, avatar_url
+        `SELECT id, full_name, title, bio,
+                CASE
+                  WHEN avatar_url LIKE 'data:%'
+                    THEN '/api/employees/' || id || '/avatar?v=' || left(md5(avatar_url), 10)
+                  ELSE avatar_url
+                END AS avatar_url
          FROM public.employees
          WHERE salon_id = $1 AND is_active = true AND is_bookable = true
          ORDER BY full_name ASC`,
@@ -320,6 +363,8 @@ export default async function SalonHomePage() {
                         data-parallax-img
                         src="/images/ritual-lounge-v2.webp"
                         alt={`${salonName} interior lounge`}
+                        width={1248}
+                        height={832}
                         className="h-full w-full object-cover scale-[1.18] will-change-transform"
                         loading="lazy"
                       />

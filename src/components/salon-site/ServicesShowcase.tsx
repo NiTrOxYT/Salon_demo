@@ -29,7 +29,8 @@ const EASE_OUT_EXPO = "cubic-bezier(0.22, 1, 0.36, 1)";
 
 export function ServicesShowcase({ cards }: { cards: ShowcaseCard[] }) {
   const [activeIndex, setActiveIndex] = useState(0);
-  const [inView, setInView] = useState(true);
+  const [inView, setInView] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(false);
   const [mobileInteracting, setMobileInteracting] = useState(false);
   const [displayFont, setDisplayFont] = useState(
     '"Schibsted Grotesk", system-ui, sans-serif',
@@ -52,13 +53,18 @@ export function ServicesShowcase({ cards }: { cards: ShowcaseCard[] }) {
     [cards],
   );
 
-  // Read exact next/font resolved family name so WebGL2 canvas matches Schibsted Grotesk
+  // Read exact next/font resolved family name and track viewport breakpoint
   useEffect(() => {
     const sample = mobileWrapRef.current?.querySelector(".font-display");
     if (sample) {
       const fam = window.getComputedStyle(sample).fontFamily;
       if (fam) setDisplayFont(fam);
     }
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const syncMq = () => setIsDesktop(mq.matches);
+    syncMq();
+    mq.addEventListener("change", syncMq);
+    return () => mq.removeEventListener("change", syncMq);
   }, []);
 
   useEffect(() => {
@@ -208,18 +214,17 @@ export function ServicesShowcase({ cards }: { cards: ShowcaseCard[] }) {
               onInteractionChange={setMobileInteracting}
             />
 
-            {/* Ambient looping video gently fades in once settled; fades out on drag to reveal full liquid shader */}
+            {/* Ambient looping video loads only once scrolled into view on mobile */}
             {active.video ? (
               <video
                 key={active.title}
                 ref={mobileVideoRef}
-                src={active.video}
+                src={!isDesktop && inView ? active.video : undefined}
                 poster={active.image}
                 muted
                 loop
                 playsInline
-                autoPlay
-                preload="metadata"
+                preload="none"
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center motion-reduce:transition-none"
                 style={{
@@ -311,13 +316,12 @@ export function ServicesShowcase({ cards }: { cards: ShowcaseCard[] }) {
                     ref={(node) => {
                       videoRefs.current[card.title] = node;
                     }}
-                    src={card.video}
+                    src={isDesktop && inView && isActive ? card.video : undefined}
                     poster={card.image}
                     muted
                     loop
                     playsInline
-                    autoPlay
-                    preload="metadata"
+                    preload="none"
                     aria-label={card.title}
                     aria-hidden={!isActive}
                     className="absolute inset-0 h-full w-full object-cover object-center motion-reduce:transition-none"
@@ -332,9 +336,8 @@ export function ServicesShowcase({ cards }: { cards: ShowcaseCard[] }) {
                   key={card.title}
                   src={card.image}
                   alt={card.title}
-                  loading="eager"
+                  loading="lazy"
                   decoding="async"
-                  fetchPriority={idx === 0 ? "auto" : "low"}
                   aria-hidden={!isActive}
                   className="absolute inset-0 h-full w-full object-cover object-center motion-reduce:transition-none"
                   style={sharedStyle}
@@ -419,7 +422,9 @@ export function ServicesShowcase({ cards }: { cards: ShowcaseCard[] }) {
                       src={card.image}
                       alt=""
                       aria-hidden="true"
-                      loading="eager"
+                      width={72}
+                      height={72}
+                      loading="lazy"
                       decoding="async"
                       className="h-full w-full object-cover object-center motion-reduce:transition-none"
                       style={{

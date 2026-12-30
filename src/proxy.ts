@@ -34,6 +34,22 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
+  // Allow Cloudflare Edge to cache the public homepage HTML briefly (60s + 5m SWR)
+  // while keeping dynamic RSC navigations uncached.
+  if (
+    pathname === "/" &&
+    request.method === "GET" &&
+    !request.headers.get("rsc") &&
+    !request.nextUrl.searchParams.has("_rsc")
+  ) {
+    const response = NextResponse.next();
+    response.headers.set(
+      "Cloudflare-CDN-Cache-Control",
+      "public, max-age=60, stale-while-revalidate=300",
+    );
+    return response;
+  }
+
   return NextResponse.next();
 }
 

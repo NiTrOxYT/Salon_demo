@@ -273,33 +273,34 @@ export function Shuffle({
           strip && isVertical
             ? document.createElement("canvas").getContext("2d")
             : null;
-        baseColor = window.getComputedStyle(el).color;
+        // Phase 1: batch ALL layout/style reads once before any DOM mutation
+        // (eliminates per-character forced reflow thrashing).
+        const elComputed = window.getComputedStyle(el);
+        baseColor = elComputed.color;
 
-        const measureVerticalCell = (node: HTMLElement, lineBoxHeight: number) => {
-          const computed = window.getComputedStyle(node);
-          let fontHeight = 0;
-
+        let sharedFontHeight = 0;
+        if (strip && isVertical && chars[0]) {
           if (metricsContext) {
             metricsContext.font = [
-              computed.fontStyle,
-              computed.fontVariant,
-              computed.fontWeight,
-              computed.fontSize,
-              computed.fontFamily,
+              elComputed.fontStyle,
+              elComputed.fontVariant,
+              elComputed.fontWeight,
+              elComputed.fontSize,
+              elComputed.fontFamily,
             ].join(" ");
 
-            const sample = `${node.textContent || "M"}${scrambleCharset}`;
+            const sample = `M${text}${scrambleCharset}`;
             const metrics = metricsContext.measureText(sample);
             const ascent = metrics.fontBoundingBoxAscent;
             const descent = metrics.fontBoundingBoxDescent;
             if (Number.isFinite(ascent) && Number.isFinite(descent)) {
-              fontHeight = ascent + descent;
+              sharedFontHeight = ascent + descent;
             }
           }
 
-          if (!fontHeight) {
-            const probe = node.cloneNode(true) as HTMLElement;
-            probe.textContent = `${node.textContent || "M"}${scrambleCharset}`;
+          if (!sharedFontHeight) {
+            const probe = chars[0].cloneNode(true) as HTMLElement;
+            probe.textContent = `M${scrambleCharset}`;
             Object.assign(probe.style, {
               position: "absolute",
               visibility: "hidden",
@@ -308,41 +309,64 @@ export function Shuffle({
               height: "auto",
               whiteSpace: "nowrap",
               lineHeight: "normal",
-              fontFamily: computed.fontFamily,
-              fontSize: computed.fontSize,
-              fontStyle: computed.fontStyle,
-              fontVariant: computed.fontVariant,
-              fontWeight: computed.fontWeight,
-              fontStretch: computed.fontStretch,
+              fontFamily: elComputed.fontFamily,
+              fontSize: elComputed.fontSize,
+              fontStyle: elComputed.fontStyle,
+              fontVariant: elComputed.fontVariant,
+              fontWeight: elComputed.fontWeight,
+              fontStretch: elComputed.fontStretch,
             });
             document.body.appendChild(probe);
-            fontHeight = probe.getBoundingClientRect().height;
+            sharedFontHeight = probe.getBoundingClientRect().height;
             probe.remove();
           }
+        }
 
-          const overflow = Math.max(0, Math.ceil(fontHeight - lineBoxHeight));
-          const padTop = Math.floor(overflow / 2);
-          return {
-            cellHeight: lineBoxHeight + overflow,
-            padTop,
-            padBottom: overflow - padTop,
-          };
-        };
+        const measured: Array<{
+          ch: HTMLElement;
+          parent: HTMLElement;
+          w: number;
+          h: number;
+          cellHeight: number;
+          padTop: number;
+          padBottom: number;
+        }> = [];
 
-        chars.forEach((ch) => {
+        for (const ch of chars) {
           const parent = ch.parentElement;
-          if (!parent) return;
-
+          if (!parent) continue;
           const rect = ch.getBoundingClientRect();
-          const w = rect.width;
+          if (!rect.width) continue;
           const h = rect.height;
-          if (!w) return;
+          if (strip && isVertical) {
+            const overflow = Math.max(0, Math.ceil(sharedFontHeight - h));
+            const padTop = Math.floor(overflow / 2);
+            measured.push({
+              ch,
+              parent,
+              w: rect.width,
+              h,
+              cellHeight: h + overflow,
+              padTop,
+              padBottom: overflow - padTop,
+            });
+          } else {
+            measured.push({
+              ch,
+              parent,
+              w: rect.width,
+              h,
+              cellHeight: h,
+              padTop: 0,
+              padBottom: 0,
+            });
+          }
+        }
 
-          const { cellHeight, padTop, padBottom } = metricsContext
-            ? measureVerticalCell(ch, h)
-            : { cellHeight: h, padTop: 0, padBottom: 0 };
-          const tall = strip && isVertical;
-
+        // Phase 2: batch ALL DOM writes with zero interleaved layout reads.
+        const tall = strip && isVertical;
+        for (const m of measured) {
+          const { ch, parent, w, h, cellHeight, padTop, padBottom } = m;
           const wrap = document.createElement("span");
           Object.assign(wrap.style, {
             display: "inline-block",
@@ -398,7 +422,7 @@ export function Shuffle({
             near: false,
             travel: 0,
           });
-        });
+        }
 
         const firstCell = cells[0];
         if (firstCell) {

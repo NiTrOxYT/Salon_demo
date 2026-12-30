@@ -46,7 +46,13 @@ export default async function PublicBookingPage() {
       title: string | null;
       avatar_url: string | null;
     }>(
-      `SELECT id, full_name, title, avatar_url FROM public.employees
+      `SELECT id, full_name, title,
+              CASE
+                WHEN avatar_url LIKE 'data:%'
+                  THEN '/api/employees/' || id || '/avatar?v=' || left(md5(avatar_url), 10)
+                ELSE avatar_url
+              END AS avatar_url
+       FROM public.employees
        WHERE salon_id = $1 AND is_active = true AND is_bookable = true
        ORDER BY full_name ASC`,
       [salon.id],
