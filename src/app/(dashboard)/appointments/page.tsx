@@ -23,10 +23,6 @@ import {
   type CalendarViewMode,
 } from "@/features/appointments";
 import {
-  PendingRequestsPanel,
-  type AdminPendingRequest,
-} from "@/features/appointments/components/PendingRequestsPanel";
-import {
   RescheduleRequestsPanel,
   type PendingRescheduleRequestItem,
 } from "@/features/appointments/components/RescheduleRequestsPanel";
@@ -101,7 +97,7 @@ export default async function AppointmentsPage({
         ? endOfWeek(anchor, { weekStartsOn: 1 })
         : endOfMonth(anchor);
 
-  const [appointments, allEmployees, services, customers, pendingRes, rescheduleRes] =
+  const [appointments, allEmployees, services, customers, rescheduleRes] =
     await Promise.all([
       listAppointmentsInRange(
         session.salonId,
@@ -112,31 +108,6 @@ export default async function AppointmentsPage({
       listBookableEmployees(session.salonId),
       listSelectableServices(session.salonId),
       listSelectableCustomers(session.salonId),
-      canManage
-        ? query<{
-            id: string;
-            starts_at: Date | string;
-            customer_name: string;
-            booked_total: string;
-            employee_id: string | null;
-            candidate_employee_ids: string[] | null;
-            services_summary: string | null;
-          }>(
-            `SELECT a.id, a.starts_at, c.full_name AS customer_name, a.booked_total,
-                    a.employee_id, a.candidate_employee_ids,
-                    string_agg(aps.service_name_snapshot, ', ' ORDER BY aps.created_at) AS services_summary
-             FROM public.appointments a
-             JOIN public.customers c ON c.id = a.customer_id
-             LEFT JOIN public.appointment_services aps ON aps.appointment_id = a.id
-             WHERE a.salon_id = $1
-               AND a.status = 'booked'
-               AND a.ends_at >= now()
-             GROUP BY a.id, c.full_name
-             ORDER BY a.starts_at ASC
-             LIMIT 25`,
-            [session.salonId],
-          )
-        : Promise.resolve({ rows: [] }),
       query<{
         id: string;
         appointment_id: string;
@@ -180,18 +151,6 @@ export default async function AppointmentsPage({
     ? allEmployees.filter((e) => e.id === restrictedEmployeeId)
     : allEmployees;
 
-  const pendingRequests: AdminPendingRequest[] = pendingRes.rows.map((r) => ({
-    id: r.id,
-    startsAt: new Date(r.starts_at).toISOString(),
-    customerName: r.customer_name,
-    servicesSummary: r.services_summary || "Salon service",
-    bookedTotal: Number(r.booked_total),
-    assignedEmployeeId: r.employee_id,
-    candidateEmployeeIds: Array.isArray(r.candidate_employee_ids)
-      ? r.candidate_employee_ids
-      : [],
-  }));
-
   const pendingReschedules: PendingRescheduleRequestItem[] =
     rescheduleRes.rows.map((r) => ({
       id: r.id,
@@ -217,15 +176,6 @@ export default async function AppointmentsPage({
             : "Showing only appointments assigned to you."}
         </p>
       </div>
-
-      {canManage ? (
-        <PendingRequestsPanel
-          requests={pendingRequests}
-          employees={allEmployees.map((e) => ({ id: e.id, full_name: e.full_name }))}
-          timezone={session.timezone}
-          currencyCode={session.currencyCode}
-        />
-      ) : null}
 
       <RescheduleRequestsPanel
         requests={pendingReschedules}

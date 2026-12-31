@@ -25,6 +25,8 @@ import {
   rescheduleAppointmentAction,
   updateAppointmentStatusAction,
 } from "../actions/appointment.actions";
+import { acceptBookingRequestAsAdminAction } from "../actions/booking-requests.actions";
+import { respondToBookingRequestAction } from "@/features/employees/actions/my-day.actions";
 import type {
   AppointmentRecord,
   AvailabilitySlot,
@@ -69,11 +71,10 @@ const initialResult: ActionResult = { success: false };
 const STATUS_FILTER_OPTIONS: UiSelectOption[] = [
   { value: "active", label: "Active pipeline" },
   { value: "all", label: "All (incl. cancelled / no-show)" },
-  { value: "upcoming", label: "Upcoming only" },
+  { value: "booked", label: "Booked (needs confirm)" },
+  { value: "upcoming", label: "Upcoming (confirmed)" },
   { value: "ongoing", label: "Ongoing only" },
   { value: "completed", label: "Completed only" },
-  { value: "booked", label: "Status: Booked" },
-  { value: "confirmed", label: "Status: Confirmed" },
   { value: "checked_in", label: "Status: Checked in" },
   { value: "in_service", label: "Status: In service" },
   { value: "cancelled", label: "Status: Cancelled" },
@@ -98,9 +99,14 @@ const SORT_OPTIONS: UiSelectOption[] = [
 
 const PIPELINE_COLUMNS = [
   {
+    key: "booked" as const,
+    label: "Booked",
+    description: "Needs stylist confirm / assign",
+  },
+  {
     key: "upcoming" as const,
     label: "Upcoming",
-    description: "Booked and confirmed chairs",
+    description: "Confirmed chairs",
   },
   {
     key: "ongoing" as const,
@@ -138,11 +144,12 @@ export function AppointmentsClient({
   const [statusError, setStatusError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [activeStage, setActiveStage] = useState<
-    "upcoming" | "ongoing" | "completed" | null
+    "booked" | "upcoming" | "ongoing" | "completed" | null
   >(null);
   const [detailTarget, setDetailTarget] = useState<AppointmentRecord | null>(
     null,
   );
+  const [assignEmployeeId, setAssignEmployeeId] = useState("");
   const [rescheduleTarget, setRescheduleTarget] = useState<AppointmentRecord | null>(null);
 
   const [rsDate, setRsDate] = useState(activeDate);
@@ -241,6 +248,59 @@ export function AppointmentsClient({
     navigate(view, format(next, "yyyy-MM-dd"));
   }
 
+  function openDetail(appt: AppointmentRecord) {
+    setDetailTarget(appt);
+    const eligible =
+      appt.employee_id === null &&
+      appt.candidate_employee_ids &&
+      appt.candidate_employee_ids.length > 0
+        ? employees.filter((e) => appt.candidate_employee_ids!.includes(e.id))
+        : employees;
+    setAssignEmployeeId(
+      appt.employee_id ?? eligible[0]?.id ?? employees[0]?.id ?? "",
+    );
+  }
+
+  async function handleConfirmBookedAdmin(appt: AppointmentRecord) {
+    const empId = assignEmployeeId || appt.employee_id || employees[0]?.id || "";
+    if (!empId) {
+      setStatusError("Select a stylist to confirm this booking.");
+      return;
+    }
+    setStatusError(null);
+    setBusyId(appt.id);
+    try {
+      const res = await acceptBookingRequestAsAdminAction(appt.id, empId);
+      if (!res.success) {
+        setStatusError(res.error ?? "Could not confirm booking.");
+        return;
+      }
+      setDetailTarget(null);
+      router.refresh();
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleStylistBookingDecision(
+    apptId: string,
+    decision: "accept" | "decline",
+  ) {
+    setStatusError(null);
+    setBusyId(apptId);
+    try {
+      const res = await respondToBookingRequestAction(apptId, decision);
+      if (!res.success) {
+        setStatusError(res.error ?? "Could not update booking.");
+        return;
+      }
+      setDetailTarget(null);
+      router.refresh();
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function handleStatus(id: string, status: string) {
     setStatusError(null);
     setBusyId(id);
@@ -295,6 +355,7 @@ export function AppointmentsClient({
       } else if (statusFilter === "all") {
         // Include everything
       } else if (
+        statusFilter === "booked" ||
         statusFilter === "upcoming" ||
         statusFilter === "ongoing" ||
         statusFilter === "completed"
@@ -332,6 +393,7 @@ export function AppointmentsClient({
   }, [appointments, search, employeeFilter, statusFilter, sourceFilter, sortBy]);
 
   const pipeline = useMemo(() => {
+    const booked: AppointmentRecord[] = [];
     const upcoming: AppointmentRecord[] = [];
     const ongoing: AppointmentRecord[] = [];
     const completed: AppointmentRecord[] = [];
@@ -339,13 +401,14 @@ export function AppointmentsClient({
 
     for (const appt of filteredAppointments) {
       const stage = getPipelineStage(appt.status);
-      if (stage === "upcoming") upcoming.push(appt);
+      if (stage === "booked") booked.push(appt);
+      else if (stage === "upcoming") upcoming.push(appt);
       else if (stage === "ongoing") ongoing.push(appt);
       else if (stage === "completed") completed.push(appt);
       else dropped.push(appt);
     }
 
-    return { upcoming, ongoing, completed, dropped };
+    return { booked, upcoming, ongoing, completed, dropped };
   }, [filteredAppointments]);
 
   const headerLabel =
@@ -442,23 +505,103 @@ export function AppointmentsClient({
           </p>
         ) : null}
 
-        {canManage && appt.status !== "cancelled" && appt.status !== "no_show" ? (
+        {appt.status === "booked" ? (
+          <div className="space-y-3 border-t border-[var(--color-obsidian-espresso)]/10 pt-3">
+            {canManage ? (
+              <>
+                <div>
+                  <Label htmlFor={`assign-emp-${appt.id}`}>
+                    {appt.employee_id === null
+                      ? "Assign stylist (Any available)"
+                      : "Assigned stylist"}
+                  </Label>
+                  <UiSelect
+                    id={`assign-emp-${appt.id}`}
+                    value={assignEmployeeId}
+                    onValueChange={setAssignEmployeeId}
+                    options={(
+                      appt.employee_id === null &&
+                      appt.candidate_employee_ids &&
+                      appt.candidate_employee_ids.length > 0
+                        ? employees.filter((e) =>
+                            appt.candidate_employee_ids!.includes(e.id),
+                          )
+                        : employees
+                    ).map((e) => ({
+                      value: e.id,
+                      label: e.full_name,
+                      description: e.title ?? undefined,
+                    }))}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={isBusy || !assignEmployeeId}
+                    onClick={() => handleConfirmBookedAdmin(appt)}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-[7px] bg-[var(--color-signal-terracotta)] px-3 text-[12px] font-semibold text-warm-white hover:bg-[var(--color-signal-terracotta-hover)] disabled:opacity-50 transition-colors cursor-pointer"
+                  >
+                    {isBusy ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    ) : null}
+                    <span>
+                      {appt.employee_id === null
+                        ? "Confirm & assign"
+                        : "Confirm booking"}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => {
+                      setDetailTarget(null);
+                      openReschedule(appt);
+                    }}
+                    className="inline-flex h-8 items-center rounded-[7px] border border-[var(--color-obsidian-espresso)]/14 bg-warm-white px-2.5 text-[11.5px] font-medium text-muted-coffee hover:text-[var(--color-obsidian-espresso)] disabled:opacity-50 transition-colors cursor-pointer"
+                  >
+                    Reschedule
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => handleStatus(appt.id, "cancelled")}
+                    className="ml-auto inline-flex h-8 items-center rounded-[7px] px-2 text-[11.5px] font-medium text-danger hover:bg-danger-soft disabled:opacity-50 transition-colors cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => handleStylistBookingDecision(appt.id, "accept")}
+                  className="inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-[7px] bg-[var(--color-signal-terracotta)] px-3 text-[12px] font-semibold text-warm-white hover:bg-[var(--color-signal-terracotta-hover)] disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  {isBusy ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  ) : null}
+                  <span>Confirm booking</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => handleStylistBookingDecision(appt.id, "decline")}
+                  className="inline-flex h-8 items-center rounded-[7px] border border-[var(--color-obsidian-espresso)]/16 bg-warm-white px-3 text-[12px] font-medium text-danger hover:bg-danger-soft disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  Decline
+                </button>
+              </div>
+            )}
+          </div>
+        ) : canManage && appt.status !== "cancelled" && appt.status !== "no_show" ? (
           <div
             className={`flex flex-wrap items-center gap-1.5 border-t pt-2.5 ${
               dark ? "border-warm-white/12" : "border-[var(--color-obsidian-espresso)]/10"
             }`}
           >
-            {appt.status === "booked" ? (
-              <button
-                type="button"
-                disabled={isBusy}
-                onClick={() => handleStatus(appt.id, "confirmed")}
-                className="inline-flex h-7 items-center rounded-[7px] border border-[var(--color-obsidian-espresso)]/16 bg-warm-white px-2.5 text-[11.5px] font-semibold text-[var(--color-obsidian-espresso)] hover:border-[var(--color-obsidian-espresso)] disabled:opacity-50 transition-colors cursor-pointer"
-              >
-                Confirm
-              </button>
-            ) : null}
-            {appt.status === "booked" || appt.status === "confirmed" ? (
+            {appt.status === "confirmed" ? (
               <button
                 type="button"
                 disabled={isBusy}
@@ -712,16 +855,13 @@ export function AppointmentsClient({
         <>
           {!onlyDroppedFilter ? (
             <div className="space-y-4">
-              <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
+              <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
                 {PIPELINE_COLUMNS.map((col) => {
-                  const items =
-                    col.key === "upcoming"
-                      ? pipeline.upcoming
-                      : col.key === "ongoing"
-                        ? pipeline.ongoing
-                        : pipeline.completed;
+                  const items = pipeline[col.key];
                   const isSelected = activeStage === col.key;
-                  const isOngoing = col.key === "ongoing";
+                  const needsAttention =
+                    (col.key === "booked" || col.key === "ongoing") &&
+                    items.length > 0;
                   return (
                     <button
                       key={col.key}
@@ -735,7 +875,7 @@ export function AppointmentsClient({
                       className={`group flex flex-col justify-between rounded-[var(--radius-outer)] border p-3.5 sm:p-5 text-left transition-[background-color,border-color] duration-150 cursor-pointer ${
                         isSelected
                           ? "border-[var(--color-obsidian-espresso)] bg-[var(--color-obsidian-espresso)] text-warm-white shadow-[var(--shadow-elevated)]"
-                          : isOngoing && items.length > 0
+                          : needsAttention
                             ? "border-[var(--color-signal-terracotta)]/45 bg-warm-white text-[var(--color-obsidian-espresso)] hover:border-[var(--color-signal-terracotta)]"
                             : "border-[var(--color-obsidian-espresso)]/12 bg-warm-white text-[var(--color-obsidian-espresso)] hover:border-[var(--color-obsidian-espresso)]/35"
                       }`}
@@ -749,9 +889,11 @@ export function AppointmentsClient({
                       </span>
                       <span
                         className={`mt-2 font-display text-[clamp(1.75rem,3.6vw,2.6rem)] font-bold leading-none tracking-[-0.035em] tabular-nums ${
-                          isSelected && isOngoing
+                          isSelected && col.key === "booked"
                             ? "text-[var(--color-signal-terracotta)]"
-                            : ""
+                            : isSelected && col.key === "ongoing"
+                              ? "text-[var(--color-signal-terracotta)]"
+                              : ""
                         }`}
                       >
                         {items.length}
@@ -761,7 +903,7 @@ export function AppointmentsClient({
                           isSelected ? "text-soft-oat/60" : "text-muted-coffee/80"
                         }`}
                       >
-                        {isSelected ? "Click to collapse" : "Click to view entries"}
+                        {isSelected ? "Click to collapse" : col.description}
                       </span>
                     </button>
                   );
@@ -770,12 +912,7 @@ export function AppointmentsClient({
 
               {activeStage ? (() => {
                 const colMeta = PIPELINE_COLUMNS.find((c) => c.key === activeStage)!;
-                const stageItems =
-                  activeStage === "upcoming"
-                    ? pipeline.upcoming
-                    : activeStage === "ongoing"
-                      ? pipeline.ongoing
-                      : pipeline.completed;
+                const stageItems = pipeline[activeStage];
                 return (
                   <section className="rounded-[var(--radius-outer)] border border-[var(--color-obsidian-espresso)]/12 bg-warm-white overflow-hidden">
                     <div className="flex items-center justify-between gap-2 border-b border-[var(--color-obsidian-espresso)]/10 px-5 py-3.5">
@@ -784,7 +921,9 @@ export function AppointmentsClient({
                           {colMeta.label} ({stageItems.length})
                         </h2>
                         <p className="text-[12px] text-muted-coffee">
-                          Click any row to view full details and actions.
+                          {activeStage === "booked"
+                            ? "Click a booking to confirm or assign a stylist. Confirmed bookings move to Upcoming."
+                            : "Click any row to view full details and actions."}
                         </p>
                       </div>
                       <button
@@ -806,12 +945,17 @@ export function AppointmentsClient({
                           <li key={appt.id}>
                             <button
                               type="button"
-                              onClick={() => setDetailTarget(appt)}
+                              onClick={() => openDetail(appt)}
                               className="flex w-full items-center justify-between gap-3 px-5 py-3 text-left hover:bg-[var(--color-alabaster)]/70 transition-colors cursor-pointer"
                             >
                               <div className="min-w-0 flex-1">
                                 <p className="truncate text-[13.5px] font-semibold text-[var(--color-obsidian-espresso)]">
                                   {appt.customer_name}
+                                  {appt.status === "booked" && !appt.employee_id ? (
+                                    <span className="ml-2 inline-flex rounded-full bg-[var(--color-signal-terracotta)]/12 px-2 py-0.5 text-[10.5px] font-semibold text-[var(--color-signal-terracotta)]">
+                                      Any available
+                                    </span>
+                                  ) : null}
                                 </p>
                                 <p className="truncate text-[12px] text-muted-coffee tabular-nums">
                                   {view !== "day"
@@ -820,7 +964,9 @@ export function AppointmentsClient({
                                   {formatShortTime(appt.starts_at)}
                                   {appt.employee_name
                                     ? `, ${appt.employee_name}`
-                                    : ""}
+                                    : appt.status === "booked"
+                                      ? ", Unassigned"
+                                      : ""}
                                 </p>
                               </div>
                               <div className="flex items-center gap-2.5 shrink-0">

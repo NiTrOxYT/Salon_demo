@@ -8,8 +8,8 @@ import {
 } from "../../src/features/appointments/utils/pipeline";
 
 describe("Appointments pipeline & walk-in source", () => {
-  it("maps appointment statuses to upcoming, ongoing, completed, or dropped", () => {
-    assert.equal(getPipelineStage("booked"), "upcoming");
+  it("maps appointment statuses to booked, upcoming, ongoing, completed, or dropped", () => {
+    assert.equal(getPipelineStage("booked"), "booked");
     assert.equal(getPipelineStage("confirmed"), "upcoming");
     assert.equal(getPipelineStage("checked_in"), "ongoing");
     assert.equal(getPipelineStage("in_service"), "ongoing");

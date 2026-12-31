@@ -23,6 +23,7 @@ export interface AppointmentRecord {
   customer_phone: string;
   employee_id: string | null;
   employee_name: string | null;
+  candidate_employee_ids?: string[];
   source: BookingSource;
   status: AppointmentStatus;
   starts_at: string;

@@ -1,6 +1,7 @@
 import type { AppointmentStatus } from "@/types/database.types";
 
 export type AppointmentPipelineStage =
+  | "booked"
   | "upcoming"
   | "ongoing"
   | "completed"
@@ -11,7 +12,8 @@ export const WALK_IN_SENTINEL = "__walk_in__";
 export function getPipelineStage(
   status: AppointmentStatus,
 ): AppointmentPipelineStage {
-  if (status === "booked" || status === "confirmed") return "upcoming";
+  if (status === "booked") return "booked";
+  if (status === "confirmed") return "upcoming";
   if (status === "checked_in" || status === "in_service") return "ongoing";
   if (status === "completed") return "completed";
   return "dropped";

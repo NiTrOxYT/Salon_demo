@@ -19,7 +19,7 @@ export async function listAppointmentsInRange(
   let employeeClause = "";
   if (employeeId) {
     params.push(employeeId);
-    employeeClause = `AND a.employee_id = $${params.length}`;
+    employeeClause = `AND (a.employee_id = $${params.length} OR (a.status = 'booked' AND a.employee_id IS NULL AND $${params.length} = ANY(a.candidate_employee_ids)))`;
   }
 
   const [apptRes, svcRes] = await Promise.all([
@@ -32,6 +32,7 @@ export async function listAppointmentsInRange(
       customer_phone: string;
       employee_id: string | null;
       employee_name: string | null;
+      candidate_employee_ids: string[] | null;
       source: AppointmentRecord["source"];
       status: AppointmentRecord["status"];
       starts_at: Date | string;
@@ -44,6 +45,7 @@ export async function listAppointmentsInRange(
       `SELECT a.id, a.salon_id, a.branch_id, a.customer_id,
               c.full_name AS customer_name, c.phone AS customer_phone,
               a.employee_id, e.full_name AS employee_name,
+              a.candidate_employee_ids,
               a.source, a.status, a.starts_at, a.ends_at, a.blocked_until,
               a.booked_total, a.notes, a.cancellation_reason
        FROM public.appointments a
@@ -99,6 +101,9 @@ export async function listAppointmentsInRange(
     customer_phone: row.customer_phone,
     employee_id: row.employee_id,
     employee_name: row.employee_name,
+    candidate_employee_ids: Array.isArray(row.candidate_employee_ids)
+      ? row.candidate_employee_ids
+      : [],
     source: row.source,
     status: row.status,
     starts_at: new Date(row.starts_at).toISOString(),
