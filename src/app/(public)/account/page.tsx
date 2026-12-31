@@ -7,6 +7,7 @@ import { getCustomerSession } from "@/lib/auth/customer-session";
 import { customerSignOutAction } from "@/lib/auth/customer-auth.actions";
 import { formatCurrency } from "@/lib/formatting/currency";
 import { CustomerNotificationPrompt } from "./CustomerNotificationPrompt";
+import { CustomerRescheduleButton } from "./CustomerRescheduleButton";
 
 export const metadata: Metadata = {
   title: "My Account",
@@ -20,6 +21,8 @@ interface AppointmentRow {
   stylist_name: string | null;
   services_summary: string | null;
   is_upcoming: boolean;
+  pending_reschedule_id: string | null;
+  pending_reschedule_starts_at: Date | string | null;
 }
 
 const STATUS_LABELS: Record<string, string> = {
@@ -46,12 +49,16 @@ export default async function CustomerAccountPage() {
        a.booked_total,
        e.full_name AS stylist_name,
        string_agg(aps.service_name_snapshot, ', ' ORDER BY aps.created_at) AS services_summary,
-       (a.starts_at >= now() AND a.status NOT IN ('cancelled', 'no_show')) AS is_upcoming
+       (a.starts_at >= now() AND a.status NOT IN ('cancelled', 'no_show')) AS is_upcoming,
+       rr.id AS pending_reschedule_id,
+       rr.requested_starts_at AS pending_reschedule_starts_at
      FROM public.appointments a
      LEFT JOIN public.employees e ON e.id = a.employee_id
      LEFT JOIN public.appointment_services aps ON aps.appointment_id = a.id
+     LEFT JOIN public.appointment_reschedule_requests rr
+       ON rr.appointment_id = a.id AND rr.status = 'pending'
      WHERE a.salon_id = $1 AND a.customer_id = $2
-     GROUP BY a.id, e.full_name
+     GROUP BY a.id, e.full_name, rr.id, rr.requested_starts_at
      ORDER BY a.starts_at DESC
      LIMIT 20`,
     [customer.salonId, customer.id],
@@ -107,17 +114,11 @@ export default async function CustomerAccountPage() {
       </div>
 
       {/* Rewards summary */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2">
         <div className="rounded-[var(--radius-outer)] bg-[var(--color-obsidian-espresso)] p-6 text-warm-white">
           <p className="text-[12.5px] text-soft-oat/65">Loyalty points</p>
           <p className="mt-2 font-display text-4xl font-extrabold tracking-[-0.03em] tabular-nums">
             {customer.loyaltyPoints}
-          </p>
-        </div>
-        <div className="rounded-[var(--radius-outer)] border border-[var(--color-obsidian-espresso)]/12 bg-warm-white p-6">
-          <p className="text-[12.5px] text-muted-coffee">Studio wallet</p>
-          <p className="mt-2 font-display text-4xl font-extrabold tracking-[-0.03em] text-[var(--color-obsidian-espresso)] tabular-nums">
-            {money(customer.walletBalance)}
           </p>
         </div>
         <div className="rounded-[var(--radius-outer)] border border-[var(--color-obsidian-espresso)]/12 bg-warm-white p-6">
@@ -161,14 +162,37 @@ export default async function CustomerAccountPage() {
                     {formatSlot(a.starts_at)}
                     {a.stylist_name ? `, with ${a.stylist_name}` : ""}
                   </p>
+                  {(a.status === "booked" || a.status === "confirmed") &&
+                  a.pending_reschedule_id &&
+                  a.pending_reschedule_starts_at ? (
+                    <CustomerRescheduleButton
+                      appointmentId={a.id}
+                      servicesSummary={a.services_summary || "Salon appointment"}
+                      timezone={customer.timezone}
+                      pendingRequest={{
+                        id: a.pending_reschedule_id,
+                        requestedStartsAt: new Date(
+                          a.pending_reschedule_starts_at,
+                        ).toISOString(),
+                      }}
+                    />
+                  ) : null}
                 </div>
-                <div className="flex items-center gap-4">
+                <div className="flex flex-wrap items-center gap-3">
                   <span className="rounded-full bg-[var(--color-signal-terracotta)]/12 px-3 py-1 text-[12px] font-semibold text-[var(--color-signal-terracotta)]">
                     {STATUS_LABELS[a.status] ?? a.status}
                   </span>
                   <span className="text-[15px] font-bold text-[var(--color-obsidian-espresso)] tabular-nums">
                     {money(Number(a.booked_total))}
                   </span>
+                  {(a.status === "booked" || a.status === "confirmed") &&
+                  !a.pending_reschedule_id ? (
+                    <CustomerRescheduleButton
+                      appointmentId={a.id}
+                      servicesSummary={a.services_summary || "Salon appointment"}
+                      timezone={customer.timezone}
+                    />
+                  ) : null}
                 </div>
               </li>
             ))}

@@ -72,6 +72,54 @@ export interface FinancialReportData {
     expenses: number;
     operatingProfit: number;
   }>;
+  comparison: {
+    prevLabel: string;
+    prevCollectedRevenue: number;
+    prevBookedRevenue: number;
+    prevOperatingProfit: number;
+    prevAvgTicket: number;
+    prevTotalAppointments: number;
+    collectedDeltaPct: number | null;
+    bookedDeltaPct: number | null;
+    profitDeltaPct: number | null;
+    avgTicketDeltaPct: number | null;
+    appointmentsDeltaPct: number | null;
+  };
+  hourlyDemand: Array<{
+    hour: number;
+    label: string;
+    bookings: number;
+    revenue: number;
+  }>;
+  weekdayDemand: Array<{
+    dow: number;
+    label: string;
+    bookings: number;
+    revenue: number;
+  }>;
+  categoryBreakdown: Array<{
+    categoryName: string;
+    bookingsCount: number;
+    revenue: number;
+    avgPrice: number;
+    sharePct: number;
+  }>;
+  topCustomers: Array<{
+    customerId: string;
+    customerName: string;
+    phone: string | null;
+    visitsCount: number;
+    totalSpent: number;
+    avgSpend: number;
+    lastVisit: string;
+  }>;
+  lostRevenue: number;
+  insights: Array<{
+    id: string;
+    title: string;
+    detail: string;
+    tone: "neutral" | "accent" | "warning";
+  }>;
   filterOptions: {
     employees: Array<{ id: string; fullName: string }>;
     categories: Array<{ id: string; name: string }>;

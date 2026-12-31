@@ -69,6 +69,7 @@ export async function POST(request: Request) {
     serviceIds: parsed.data.service_ids,
     employeeId: parsed.data.employee_id,
     timezone: salon.timezone,
+    earliestStartMs: Date.now(),
   });
 
   const targetStartMs = new Date(parsed.data.starts_at).getTime();

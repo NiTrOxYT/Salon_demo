@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requirePermission } from "@/lib/auth/session";
 import { recordAuditLog } from "@/lib/db/audit";
-import { query } from "@/lib/db/pool";
+import { getPool, query } from "@/lib/db/pool";
 import type { ActionResult } from "@/types/common.types";
 import {
   serviceCategorySchema,
@@ -68,6 +68,165 @@ export async function createServiceCategoryAction(
   }
 
   revalidatePath("/services");
+  revalidatePath("/appointments");
+  revalidatePath("/booking");
+  revalidatePath("/menu");
+  return { success: true };
+}
+
+export async function updateServiceCategoryAction(
+  _prevState: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const session = await requirePermission("services:manage");
+
+  const parsed = serviceCategorySchema.safeParse({
+    id: String(formData.get("id") ?? ""),
+    name: formData.get("name"),
+    description: formData.get("description") ?? "",
+  });
+
+  if (!parsed.success || !parsed.data.id) {
+    return {
+      success: false,
+      error: "Please fix the highlighted category fields.",
+      fieldErrors: parsed.success ? undefined : parsed.error.flatten().fieldErrors,
+    };
+  }
+
+  try {
+    const res = await query<{ id: string; name: string }>(
+      `UPDATE public.service_categories
+       SET name = $1, description = $2
+       WHERE id = $3 AND salon_id = $4
+       RETURNING id, name`,
+      [
+        parsed.data.name,
+        parsed.data.description || null,
+        parsed.data.id,
+        session.salonId,
+      ],
+    );
+    if (!res.rowCount) {
+      return { success: false, error: "Category not found." };
+    }
+    await recordAuditLog({
+      salonId: session.salonId,
+      actorUserId: session.userId,
+      action: "service_category.updated",
+      entityType: "service_categories",
+      entityId: parsed.data.id,
+      afterState: { name: parsed.data.name },
+    });
+  } catch (err) {
+    if (isUniqueViolation(err)) {
+      return {
+        success: false,
+        error: "A category with this name already exists.",
+      };
+    }
+    return { success: false, error: "Could not update category." };
+  }
+
+  revalidatePath("/services");
+  revalidatePath("/appointments");
+  revalidatePath("/booking");
+  revalidatePath("/menu");
+  return { success: true };
+}
+
+export async function deleteServiceCategoryAction(
+  categoryId: string,
+): Promise<ActionResult> {
+  const session = await requirePermission("services:manage");
+
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      categoryId,
+    )
+  ) {
+    return { success: false, error: "Invalid category ID." };
+  }
+
+  try {
+    const res = await query<{ id: string; name: string }>(
+      `DELETE FROM public.service_categories
+       WHERE id = $1 AND salon_id = $2
+       RETURNING id, name`,
+      [categoryId, session.salonId],
+    );
+    const deleted = res.rows[0];
+    if (!deleted) {
+      return { success: false, error: "Category not found." };
+    }
+    await recordAuditLog({
+      salonId: session.salonId,
+      actorUserId: session.userId,
+      action: "service_category.deleted",
+      entityType: "service_categories",
+      entityId: categoryId,
+      beforeState: { name: deleted.name },
+    });
+  } catch {
+    return { success: false, error: "Could not delete category." };
+  }
+
+  revalidatePath("/services");
+  revalidatePath("/appointments");
+  revalidatePath("/booking");
+  revalidatePath("/menu");
+  revalidatePath("/");
+  return { success: true };
+}
+
+export async function reorderServiceCategoriesAction(
+  orderedIds: string[],
+): Promise<ActionResult> {
+  const session = await requirePermission("services:manage");
+
+  const uuidRe =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (
+    !Array.isArray(orderedIds) ||
+    orderedIds.length === 0 ||
+    orderedIds.some((id) => !uuidRe.test(id))
+  ) {
+    return { success: false, error: "Invalid category order." };
+  }
+
+  const client = await getPool().connect();
+  try {
+    await client.query("BEGIN");
+    for (let idx = 0; idx < orderedIds.length; idx++) {
+      await client.query(
+        `UPDATE public.service_categories
+         SET sort_order = $1
+         WHERE id = $2 AND salon_id = $3`,
+        [idx, orderedIds[idx], session.salonId],
+      );
+    }
+    await client.query("COMMIT");
+  } catch {
+    await client.query("ROLLBACK");
+    return { success: false, error: "Could not save category order." };
+  } finally {
+    client.release();
+  }
+
+  await recordAuditLog({
+    salonId: session.salonId,
+    actorUserId: session.userId,
+    action: "service_category.reordered",
+    entityType: "service_categories",
+    afterState: { ordered_ids: orderedIds },
+  });
+
+  revalidatePath("/services");
+  revalidatePath("/appointments");
+  revalidatePath("/booking");
+  revalidatePath("/menu");
+  revalidatePath("/reports");
+  revalidatePath("/");
   return { success: true };
 }
 

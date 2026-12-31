@@ -79,6 +79,7 @@ export interface InvoiceDetail extends InvoiceSummary {
 export interface BillableAppointment {
   id: string;
   starts_at: string;
+  status: "checked_in" | "in_service" | "completed";
   customer_id: string | null;
   customer_name: string;
   employee_id: string | null;

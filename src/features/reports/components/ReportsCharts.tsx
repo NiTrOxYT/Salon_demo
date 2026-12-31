@@ -275,6 +275,63 @@ export function ReportsCharts({ report, currencyCode }: ReportsChartsProps) {
           )}
         </section>
       </div>
+
+      {/* Row 3: Peak hours + Busiest days of week */}
+      <div className="grid gap-5 lg:grid-cols-2">
+        <section className="rounded-[var(--radius-outer)] border border-[var(--color-obsidian-espresso)]/10 bg-warm-white p-6">
+          <h2 className="font-display text-[17px] font-semibold tracking-[-0.02em] text-[var(--color-obsidian-espresso)]">
+            Peak booking hours
+          </h2>
+          <p className="mt-0.5 text-[12px] text-muted-coffee mb-4">
+            Active appointments grouped by hour of day (salon local time)
+          </p>
+
+          {report.hourlyDemand.length === 0 ? (
+            <p className="flex min-h-[190px] items-center justify-center border-t border-[var(--color-obsidian-espresso)]/8 text-[13px] text-muted-coffee">
+              No active bookings in this range.
+            </p>
+          ) : (
+            <div className="h-[220px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={report.hourlyDemand} margin={{ top: 4, right: 8, left: -18, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E8E0D2" vertical={false} />
+                  <XAxis dataKey="label" tick={{ fill: "#766A5F", fontSize: 10 }} axisLine={false} tickLine={false} />
+                  <YAxis allowDecimals={false} tick={{ fill: "#766A5F", fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <Tooltip contentStyle={TOOLTIP_STYLE} itemStyle={TOOLTIP_ITEM_STYLE} labelStyle={TOOLTIP_LABEL_STYLE} />
+                  <Bar dataKey="bookings" name="Bookings" fill="#D65A31" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-[var(--radius-outer)] border border-[var(--color-obsidian-espresso)]/10 bg-warm-white p-6">
+          <h2 className="font-display text-[17px] font-semibold tracking-[-0.02em] text-[var(--color-obsidian-espresso)]">
+            Busiest days of week
+          </h2>
+          <p className="mt-0.5 text-[12px] text-muted-coffee mb-4">
+            Demand spread across Monday to Sunday
+          </p>
+
+          {report.weekdayDemand.every((d) => d.bookings === 0) ? (
+            <p className="flex min-h-[190px] items-center justify-center border-t border-[var(--color-obsidian-espresso)]/8 text-[13px] text-muted-coffee">
+              No active bookings in this range.
+            </p>
+          ) : (
+            <div className="h-[220px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={report.weekdayDemand} margin={{ top: 4, right: 8, left: -18, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E8E0D2" vertical={false} />
+                  <XAxis dataKey="label" tick={{ fill: "#766A5F", fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <YAxis allowDecimals={false} tick={{ fill: "#766A5F", fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <Tooltip contentStyle={TOOLTIP_STYLE} itemStyle={TOOLTIP_ITEM_STYLE} labelStyle={TOOLTIP_LABEL_STYLE} />
+                  <Bar dataKey="bookings" name="Bookings" fill="#14100E" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

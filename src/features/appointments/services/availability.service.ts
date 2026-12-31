@@ -14,6 +14,7 @@ export interface GetAvailableSlotsInput {
   employeeId?: string | "any";
   timezone?: string;
   excludeAppointmentId?: string;
+  earliestStartMs?: number;
 }
 
 /**
@@ -233,6 +234,7 @@ export async function getAvailableSlotsForDate(
     bufferMinutes,
     slotIntervalMinutes,
     employees: inputs,
+    earliestStartMs: input.earliestStartMs,
     timezone,
   });
 

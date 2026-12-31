@@ -123,4 +123,30 @@ describe("Availability engine", () => {
     );
     assert.equal(isFree, false);
   });
+
+  it("excludes slots starting before earliestStartMs cutoff", () => {
+    const cutoff = wallClockToUtcMs(date, "11:00", tz);
+    const slots = computeAvailableSlots({
+      durationMinutes: 30,
+      bufferMinutes: 0,
+      slotIntervalMinutes: 30,
+      earliestStartMs: cutoff,
+      timezone: tz,
+      employees: [
+        {
+          employeeId: "emp-1",
+          workingWindow: { startMs: workStart, endMs: workEnd },
+          breakWindow: null,
+          leaveWindows: [],
+          bookedWindows: [],
+        },
+      ],
+    });
+    assert.ok(slots.length > 0);
+    assert.equal(
+      slots[0]?.startsAtIso,
+      new Date(cutoff).toISOString(),
+    );
+    assert.ok(slots.every((s) => new Date(s.startsAtIso).getTime() >= cutoff));
+  });
 });

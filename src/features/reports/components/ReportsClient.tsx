@@ -25,11 +25,54 @@ type ExportDataset =
   | "full"
   | "daily"
   | "services"
+  | "categories"
   | "team"
+  | "customers"
+  | "peak_times"
   | "payments"
   | "expenses";
 
-type DetailTab = "daily" | "services" | "team" | "payments" | "expenses";
+type DetailTab =
+  | "daily"
+  | "services"
+  | "categories"
+  | "team"
+  | "customers"
+  | "peak_times"
+  | "payments"
+  | "expenses";
+
+function DeltaPill({
+  delta,
+  dark = false,
+}: {
+  delta: number | null;
+  dark?: boolean;
+}) {
+  if (delta === null) return null;
+  const up = delta > 0;
+  const flat = delta === 0;
+  const cls = flat
+    ? dark
+      ? "bg-warm-white/10 text-soft-oat/70"
+      : "bg-[var(--color-alabaster)] text-muted-coffee"
+    : up
+      ? dark
+        ? "bg-[#89947B]/25 text-[#D8E5C8]"
+        : "bg-[#89947B]/15 text-[#49573B]"
+      : dark
+        ? "bg-[#D65A31]/25 text-[#F6C2B2]"
+        : "bg-[#D65A31]/12 text-[#A63D1C]";
+
+  return (
+    <span
+      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${cls}`}
+    >
+      {up ? "+" : ""}
+      {delta}%
+    </span>
+  );
+}
 
 interface ReportsClientProps {
   report: FinancialReportData;
@@ -128,6 +171,59 @@ export function ReportsClient({
       return;
     }
 
+    if (dataset === "categories") {
+      const csv = serializeCsv(
+        ["Category", "Bookings", "Revenue", "Avg Price", "Share %"],
+        report.categoryBreakdown.map((row) => [
+          row.categoryName,
+          row.bookingsCount,
+          row.revenue,
+          row.avgPrice,
+          row.sharePct,
+        ]),
+      );
+      triggerCsvDownload(`salonos-categories-${stamp}.csv`, csv);
+      return;
+    }
+
+    if (dataset === "customers") {
+      const csv = serializeCsv(
+        ["Customer", "Phone", "Visits", "Total Spent", "Avg Spend", "Last Visit"],
+        report.topCustomers.map((row) => [
+          row.customerName,
+          row.phone ?? "",
+          row.visitsCount,
+          row.totalSpent,
+          row.avgSpend,
+          row.lastVisit,
+        ]),
+      );
+      triggerCsvDownload(`salonos-top-guests-${stamp}.csv`, csv);
+      return;
+    }
+
+    if (dataset === "peak_times") {
+      const csv = serializeCsv(
+        ["Type", "Slot", "Bookings", "Booked Revenue"],
+        [
+          ...report.weekdayDemand.map((row) => [
+            "Weekday",
+            row.label,
+            row.bookings,
+            row.revenue,
+          ]),
+          ...report.hourlyDemand.map((row) => [
+            "Hour",
+            row.label,
+            row.bookings,
+            row.revenue,
+          ]),
+        ],
+      );
+      triggerCsvDownload(`salonos-peak-times-${stamp}.csv`, csv);
+      return;
+    }
+
     if (dataset === "team") {
       const csv = serializeCsv(
         ["Employee", "Completed", "Active Total", "Revenue", "Avg Ticket", "Commissions"],
@@ -205,6 +301,34 @@ export function ReportsClient({
           sv.bookingsCount,
           sv.revenue,
           `${sv.sharePct}%`,
+        ]),
+        ...report.categoryBreakdown.map((cat) => [
+          "Category",
+          cat.categoryName,
+          cat.bookingsCount,
+          cat.revenue,
+          `${cat.sharePct}%`,
+        ]),
+        ...report.topCustomers.map((cu) => [
+          "Top Guest",
+          cu.customerName,
+          cu.visitsCount,
+          cu.totalSpent,
+          `Last: ${cu.lastVisit}`,
+        ]),
+        ...report.weekdayDemand.map((wd) => [
+          "Weekday Demand",
+          wd.label,
+          wd.bookings,
+          wd.revenue,
+          "",
+        ]),
+        ...report.hourlyDemand.map((hr) => [
+          "Hourly Demand",
+          hr.label,
+          hr.bookings,
+          hr.revenue,
+          "",
         ]),
         ...report.employeePerformance.map((em) => [
           "Team",
@@ -391,7 +515,10 @@ export function ReportsClient({
                 <option value="full">Full report CSV</option>
                 <option value="daily">Daily ledger CSV</option>
                 <option value="services">Services CSV</option>
+                <option value="categories">Categories CSV</option>
                 <option value="team">Team performance CSV</option>
+                <option value="customers">Top guests CSV</option>
+                <option value="peak_times">Peak times CSV</option>
                 <option value="payments">Payment methods CSV</option>
                 <option value="expenses">Expenses CSV</option>
               </select>
@@ -426,9 +553,12 @@ export function ReportsClient({
       <section className="rounded-[var(--radius-outer)] bg-[var(--color-obsidian-espresso)] p-6 sm:p-8 text-warm-white shadow-[var(--shadow-elevated)]">
         <div className="grid gap-8 lg:grid-cols-12 lg:items-end">
           <div className="lg:col-span-5 space-y-2">
-            <p className="text-[13px] font-medium text-soft-oat/65">
-              Collected revenue
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-[13px] font-medium text-soft-oat/65">
+                Collected revenue
+              </p>
+              <DeltaPill delta={report.comparison.collectedDeltaPct} dark />
+            </div>
             <p className="font-display text-[clamp(2.5rem,4.8vw,3.8rem)] font-bold leading-[0.95] tracking-[-0.04em] tabular-nums">
               {money(s.collectedRevenue)}
             </p>
@@ -437,12 +567,21 @@ export function ReportsClient({
               <strong className="font-semibold text-[var(--color-signal-terracotta)]">
                 {s.profitMarginPct}%
               </strong>
+              {report.comparison.collectedDeltaPct !== null ? (
+                <span className="text-soft-oat/45">
+                  {" "}
+                  vs {report.comparison.prevLabel}
+                </span>
+              ) : null}
             </p>
           </div>
 
           <dl className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-6 border-t border-warm-white/12 pt-6 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8">
             <div className="space-y-1">
-              <dt className="text-[12px] text-soft-oat/60">Operating profit</dt>
+              <dt className="flex flex-wrap items-center gap-1.5 text-[12px] text-soft-oat/60">
+                <span>Operating profit</span>
+                <DeltaPill delta={report.comparison.profitDeltaPct} dark />
+              </dt>
               <dd
                 className={`font-display text-[25px] font-semibold leading-none tracking-[-0.03em] tabular-nums ${
                   s.operatingProfit < 0 ? "text-[#F5B4A8]" : "text-warm-white"
@@ -468,7 +607,10 @@ export function ReportsClient({
               <dd className="text-[11.5px] text-soft-oat/50">Unpaid invoices</dd>
             </div>
             <div className="space-y-1 col-span-2 sm:col-span-1">
-              <dt className="text-[12px] text-soft-oat/60">Average ticket</dt>
+              <dt className="flex flex-wrap items-center gap-1.5 text-[12px] text-soft-oat/60">
+                <span>Average ticket</span>
+                <DeltaPill delta={report.comparison.avgTicketDeltaPct} dark />
+              </dt>
               <dd className="font-display text-[25px] font-semibold leading-none tracking-[-0.03em] tabular-nums">
                 {money(s.avgTicket)}
               </dd>
@@ -511,7 +653,10 @@ export function ReportsClient({
       {/* Operations KPI Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 -mt-2">
         <div>
-          <p className="text-[12px] text-muted-coffee">Total appointments</p>
+          <p className="flex flex-wrap items-center gap-1.5 text-[12px] text-muted-coffee">
+            <span>Total appointments</span>
+            <DeltaPill delta={report.comparison.appointmentsDeltaPct} />
+          </p>
           <p className="mt-0.5 font-display text-[20px] font-semibold text-[var(--color-obsidian-espresso)] tabular-nums">
             {s.totalAppointments}
           </p>
@@ -521,6 +666,11 @@ export function ReportsClient({
           <p className="mt-0.5 font-display text-[20px] font-semibold text-[var(--color-obsidian-espresso)] tabular-nums">
             {s.cancellationRatePct}%
           </p>
+          {report.lostRevenue > 0 ? (
+            <p className="text-[11.5px] text-muted-coffee tabular-nums">
+              {money(report.lostRevenue)} lost
+            </p>
+          ) : null}
         </div>
         <div>
           <p className="text-[12px] text-muted-coffee">New guests</p>
@@ -536,6 +686,49 @@ export function ReportsClient({
         </div>
       </div>
 
+      {/* Analytical Discovery Strip (strictly real database insights) */}
+      {report.insights.length > 0 ? (
+        <section className="rounded-[var(--radius-outer)] border border-[var(--color-obsidian-espresso)]/10 bg-warm-white p-5 sm:p-6">
+          <div className="mb-4">
+            <h2 className="font-display text-[18px] font-semibold tracking-[-0.02em] text-[var(--color-obsidian-espresso)]">
+              Analytical discovery
+            </h2>
+            <p className="mt-0.5 text-[12.5px] text-muted-coffee">
+              Findings computed directly from records in {rangeLabel}
+            </p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {report.insights.map((item) => {
+              const dotClass =
+                item.tone === "accent"
+                  ? "bg-[var(--color-signal-terracotta)]"
+                  : item.tone === "warning"
+                    ? "bg-[#C2410C]"
+                    : "bg-[var(--color-obsidian-espresso)]";
+              return (
+                <article
+                  key={item.id}
+                  className="rounded-[var(--radius-control)] border border-[var(--color-obsidian-espresso)]/10 bg-[var(--color-alabaster)]/60 p-4 space-y-1.5"
+                >
+                  <div className="flex items-start gap-2">
+                    <span
+                      className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${dotClass}`}
+                      aria-hidden="true"
+                    />
+                    <h3 className="text-[13.5px] font-semibold leading-snug text-[var(--color-obsidian-espresso)]">
+                      {item.title}
+                    </h3>
+                  </div>
+                  <p className="pl-4 text-[12.5px] leading-relaxed text-muted-coffee">
+                    {item.detail}
+                  </p>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
+
       {/* Interactive Recharts Visual Analytics */}
       <ReportsCharts report={report} currencyCode={currencyCode} />
 
@@ -547,7 +740,10 @@ export function ReportsClient({
               [
                 ["daily", "Daily ledger"],
                 ["services", "Services"],
+                ["categories", "Categories"],
                 ["team", "Team"],
+                ["customers", "Top guests"],
+                ["peak_times", "Peak times"],
                 ["payments", "Payments"],
                 ["expenses", "Expenses"],
               ] as const
@@ -644,6 +840,129 @@ export function ReportsClient({
                   ))}
                 </tbody>
               </table>
+            )
+          ) : null}
+
+          {detailTab === "categories" ? (
+            report.categoryBreakdown.length === 0 ? (
+              <p className="px-6 py-10 text-center text-[13.5px] text-muted-coffee">
+                No service category bookings in this range.
+              </p>
+            ) : (
+              <table className="w-full text-sm">
+                <thead className="bg-[var(--color-alabaster)]/70 text-left text-[12px] font-semibold text-muted-coffee">
+                  <tr>
+                    <th className="px-6 py-3">Category</th>
+                    <th className="px-4 py-3 text-right">Bookings</th>
+                    <th className="px-4 py-3 text-right">Avg price</th>
+                    <th className="px-4 py-3 text-right">Revenue</th>
+                    <th className="px-6 py-3 text-right">Share</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--color-obsidian-espresso)]/8 tabular-nums">
+                  {report.categoryBreakdown.map((row) => (
+                    <tr key={row.categoryName}>
+                      <th scope="row" className="px-6 py-3 text-left font-semibold text-[var(--color-obsidian-espresso)]">
+                        {row.categoryName}
+                      </th>
+                      <td className="px-4 py-3 text-right text-muted-coffee">{row.bookingsCount}</td>
+                      <td className="px-4 py-3 text-right text-muted-coffee">{money(row.avgPrice)}</td>
+                      <td className="px-4 py-3 text-right font-medium text-[var(--color-obsidian-espresso)]">{money(row.revenue)}</td>
+                      <td className="px-6 py-3 text-right text-muted-coffee">{row.sharePct}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )
+          ) : null}
+
+          {detailTab === "customers" ? (
+            report.topCustomers.length === 0 ? (
+              <p className="px-6 py-10 text-center text-[13.5px] text-muted-coffee">
+                No customer visits recorded in this range.
+              </p>
+            ) : (
+              <table className="w-full text-sm">
+                <thead className="bg-[var(--color-alabaster)]/70 text-left text-[12px] font-semibold text-muted-coffee">
+                  <tr>
+                    <th className="px-6 py-3">Guest</th>
+                    <th className="px-4 py-3">Phone</th>
+                    <th className="px-4 py-3 text-right">Visits</th>
+                    <th className="px-4 py-3 text-right">Avg spend</th>
+                    <th className="px-4 py-3 text-right">Total spent</th>
+                    <th className="px-6 py-3 text-right">Last visit</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--color-obsidian-espresso)]/8 tabular-nums">
+                  {report.topCustomers.map((row) => (
+                    <tr key={row.customerId}>
+                      <th scope="row" className="px-6 py-3 text-left font-semibold text-[var(--color-obsidian-espresso)]">
+                        {row.customerName}
+                      </th>
+                      <td className="px-4 py-3 text-muted-coffee">{row.phone ?? "—"}</td>
+                      <td className="px-4 py-3 text-right text-muted-coffee">{row.visitsCount}</td>
+                      <td className="px-4 py-3 text-right text-muted-coffee">{money(row.avgSpend)}</td>
+                      <td className="px-4 py-3 text-right font-medium text-[var(--color-obsidian-espresso)]">{money(row.totalSpent)}</td>
+                      <td className="px-6 py-3 text-right text-muted-coffee">{row.lastVisit}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )
+          ) : null}
+
+          {detailTab === "peak_times" ? (
+            report.hourlyDemand.length === 0 && report.weekdayDemand.every((d) => d.bookings === 0) ? (
+              <p className="px-6 py-10 text-center text-[13.5px] text-muted-coffee">
+                No active bookings in this range.
+              </p>
+            ) : (
+              <div className="grid divide-y divide-[var(--color-obsidian-espresso)]/10 lg:grid-cols-2 lg:divide-y-0 lg:divide-x">
+                <div>
+                  <div className="px-6 py-3 border-b border-[var(--color-obsidian-espresso)]/8 text-[12px] font-semibold text-muted-coffee">
+                    By weekday
+                  </div>
+                  <table className="w-full text-sm">
+                    <tbody className="divide-y divide-[var(--color-obsidian-espresso)]/8 tabular-nums">
+                      {report.weekdayDemand.map((row) => (
+                        <tr key={row.dow}>
+                          <th scope="row" className="px-6 py-2.5 text-left font-semibold text-[var(--color-obsidian-espresso)]">
+                            {row.label}
+                          </th>
+                          <td className="px-4 py-2.5 text-right text-muted-coffee">
+                            {row.bookings} booking{row.bookings === 1 ? "" : "s"}
+                          </td>
+                          <td className="px-6 py-2.5 text-right font-medium text-[var(--color-obsidian-espresso)]">
+                            {money(row.revenue)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div>
+                  <div className="px-6 py-3 border-b border-[var(--color-obsidian-espresso)]/8 text-[12px] font-semibold text-muted-coffee">
+                    By hour of day
+                  </div>
+                  <table className="w-full text-sm">
+                    <tbody className="divide-y divide-[var(--color-obsidian-espresso)]/8 tabular-nums">
+                      {report.hourlyDemand.map((row) => (
+                        <tr key={row.hour}>
+                          <th scope="row" className="px-6 py-2.5 text-left font-semibold text-[var(--color-obsidian-espresso)]">
+                            {row.label}
+                          </th>
+                          <td className="px-4 py-2.5 text-right text-muted-coffee">
+                            {row.bookings} booking{row.bookings === 1 ? "" : "s"}
+                          </td>
+                          <td className="px-6 py-2.5 text-right font-medium text-[var(--color-obsidian-espresso)]">
+                            {money(row.revenue)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             )
           ) : null}
 

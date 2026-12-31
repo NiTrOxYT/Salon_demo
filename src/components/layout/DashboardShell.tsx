@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { Menu } from "lucide-react";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { NotificationPrompt } from "@/components/layout/NotificationPrompt";
-import { BrandMark } from "@/components/shared/BrandMark";
 import type { AuthenticatedSession } from "@/types/common.types";
 
 interface DashboardShellProps {
@@ -50,7 +49,9 @@ export function DashboardShell({ session, children }: DashboardShellProps) {
         >
           <Menu className="h-4 w-4" aria-hidden="true" />
         </button>
-        <BrandMark tone="light" />
+        <p className="truncate font-display text-[15px] font-bold tracking-[-0.02em] text-warm-white">
+          {session.salonName}
+        </p>
         <div className="w-9" aria-hidden="true" />
       </header>
 

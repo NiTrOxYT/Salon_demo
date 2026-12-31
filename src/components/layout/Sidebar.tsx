@@ -7,6 +7,7 @@ import {
   Bell,
   Calendar,
   Crown,
+  Database,
   Globe,
   LayoutDashboard,
   LogOut,
@@ -27,7 +28,6 @@ import {
 import { ROLE_LABELS, type SalonRole } from "@/config/permissions.config";
 import { signOutAction } from "@/lib/auth/auth.actions";
 import { cn } from "@/lib/utils/cn";
-import { BrandMark } from "@/components/shared/BrandMark";
 
 const ICON_MAP: Record<NavIconKey, React.ComponentType<{ className?: string }>> = {
   "layout-dashboard": LayoutDashboard,
@@ -43,6 +43,7 @@ const ICON_MAP: Record<NavIconKey, React.ComponentType<{ className?: string }>> 
   "bar-chart-3": BarChart3,
   globe: Globe,
   bell: Bell,
+  database: Database,
 };
 
 interface SidebarProps {
@@ -70,9 +71,18 @@ export function Sidebar({
 
   const navContent = (
     <div className="flex h-full flex-col bg-[var(--color-obsidian-espresso)] text-warm-white border-r border-warm-white/10">
-      {/* Brand Header */}
-      <div className="flex items-center justify-between px-5 py-5 border-b border-warm-white/10">
-        <BrandMark tone="light" />
+      {/* Studio Header */}
+      <div className="flex items-center justify-between gap-2 px-5 py-5 border-b border-warm-white/10">
+        <div className="min-w-0">
+          <p className="truncate font-display text-[16px] font-bold tracking-[-0.025em] text-warm-white">
+            {salonName}
+          </p>
+          {branchName ? (
+            <p className="mt-0.5 truncate text-[11.5px] text-soft-oat/55">
+              {branchName}
+            </p>
+          ) : null}
+        </div>
         {onClose ? (
           <button
             type="button"
@@ -82,19 +92,6 @@ export function Sidebar({
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
-        ) : null}
-      </div>
-
-      {/* Tenant Salon Context — flat hairline, no nested white card */}
-      <div className="px-5 py-3.5 border-b border-warm-white/10">
-        <p className="text-[11px] font-medium text-soft-oat/50">
-          Active studio
-        </p>
-        <p className="mt-0.5 truncate font-display text-[14.5px] font-semibold tracking-[-0.015em] text-warm-white">
-          {salonName}
-        </p>
-        {branchName ? (
-          <p className="truncate text-[11.5px] text-soft-oat/55">{branchName}</p>
         ) : null}
       </div>
 

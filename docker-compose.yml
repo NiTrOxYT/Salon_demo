@@ -54,6 +54,10 @@ services:
       SEED_OWNER_PASSWORD: ${SEED_OWNER_PASSWORD:-}
       SEED_OWNER_NAME: ${SEED_OWNER_NAME:-Salon Owner}
       EMAIL_PROVIDER: ${EMAIL_PROVIDER:-none}
+      BACKUP_ROOT_DIR: /backups
+      BACKUP_HOST_DIR: ${BACKUP_HOST_DIR:-/home/sourik/salonos-backups}
+    volumes:
+      - ${BACKUP_HOST_DIR:-/home/sourik/salonos-backups}:/backups
     ports:
       - "127.0.0.1:3002:3000"
     depends_on:

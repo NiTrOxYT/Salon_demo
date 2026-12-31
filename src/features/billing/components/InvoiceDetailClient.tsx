@@ -1,11 +1,20 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Loader2, Printer, Receipt, RotateCcw } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Loader2, Printer, Receipt, RotateCcw, Trash2 } from "lucide-react";
 import {
+  deleteInvoiceAction,
   recordPaymentAction,
   recordRefundAction,
 } from "../actions/billing.actions";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import type { InvoiceDetail } from "../types/billing.types";
 import { formatCurrency } from "@/lib/formatting/currency";
 import { formatShortDate, formatShortTime } from "@/lib/formatting/dates";
@@ -34,9 +43,30 @@ export function InvoiceDetailClient({
   canManage,
   canRefund,
 }: InvoiceDetailClientProps) {
+  const router = useRouter();
   const [printFormat, setPrintFormat] = useState<"a4" | "thermal">("a4");
   const [payKey, setPayKey] = useState(() => crypto.randomUUID());
   const [refKey, setRefKey] = useState(() => crypto.randomUUID());
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  async function handleDeleteInvoice() {
+    setDeleteError(null);
+    setDeleting(true);
+    try {
+      const res = await deleteInvoiceAction(invoice.id);
+      if (!res.success) {
+        setDeleteError(res.error ?? "Could not delete invoice.");
+        return;
+      }
+      setDeleteOpen(false);
+      router.push("/billing");
+      router.refresh();
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   const balance = Math.max(
     0,
@@ -216,6 +246,21 @@ export function InvoiceDetailClient({
             <Receipt className="h-3.5 w-3.5" aria-hidden="true" />
             Print 80mm Receipt
           </Button>
+          {canManage ? (
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              className="sm:ml-auto"
+              onClick={() => {
+                setDeleteError(null);
+                setDeleteOpen(true);
+              }}
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              Delete bill
+            </Button>
+          ) : null}
         </div>
       </Card>
 
@@ -380,6 +425,63 @@ export function InvoiceDetailClient({
           </Card>
         ) : null}
       </div>
+
+      <Dialog
+        open={deleteOpen}
+        onOpenChange={(open) => {
+          if (!open && !deleting) {
+            setDeleteOpen(false);
+            setDeleteError(null);
+          }
+        }}
+      >
+        <DialogContent className="w-[min(94vw,26rem)]">
+          <DialogHeader>
+            <DialogTitle>Delete bill {invoice.invoice_number}?</DialogTitle>
+            <DialogDescription>
+              This permanently removes the invoice, its line items, and any
+              linked payments, refunds, or accrued commissions. This cannot be
+              undone.
+            </DialogDescription>
+          </DialogHeader>
+          {deleteError ? (
+            <p
+              role="alert"
+              className="rounded-lg border border-[#E7C0B8] bg-danger-soft px-3 py-2 text-xs text-danger"
+            >
+              {deleteError}
+            </p>
+          ) : null}
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={deleting}
+              onClick={() => setDeleteOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              disabled={deleting}
+              onClick={handleDeleteInvoice}
+            >
+              {deleting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  Deleting…
+                </>
+              ) : (
+                <>
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  Delete bill
+                </>
+              )}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

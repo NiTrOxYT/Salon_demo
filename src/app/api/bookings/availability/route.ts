@@ -47,6 +47,7 @@ export async function GET(request: Request) {
     serviceIds,
     employeeId,
     timezone: salon.timezone,
+    earliestStartMs: Date.now(),
   });
 
   return NextResponse.json(result);

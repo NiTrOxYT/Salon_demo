@@ -14,7 +14,8 @@ export type NavIconKey =
   | "crown"
   | "bar-chart-3"
   | "globe"
-  | "bell";
+  | "bell"
+  | "database";
 
 export interface NavItem {
   label: string;
@@ -125,6 +126,14 @@ export const ACTIVE_NAV_ITEMS: NavItem[] = [
     icon: "sparkles",
     permission: "services:view",
     phase: 1,
+    implemented: true,
+  },
+  {
+    label: "Backup",
+    href: "/backup",
+    icon: "database",
+    permission: "settings:manage",
+    phase: 5,
     implemented: true,
   },
   {

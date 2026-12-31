@@ -12,12 +12,30 @@ export const DialogClose = DialogPrimitive.Close;
 export function DialogContent({
   className,
   children,
+  onPointerDownOutside,
+  onInteractOutside,
+  onFocusOutside,
   ...props
 }: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>) {
+  const isUiSelectEvent = (event: { target: EventTarget | null }) =>
+    Boolean((event.target as HTMLElement | null)?.closest?.("[data-ui-select-portal]"));
+
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-deep-espresso/32 backdrop-blur-[2px]" />
       <DialogPrimitive.Content
+        onPointerDownOutside={(event) => {
+          if (isUiSelectEvent(event)) event.preventDefault();
+          onPointerDownOutside?.(event);
+        }}
+        onInteractOutside={(event) => {
+          if (isUiSelectEvent(event)) event.preventDefault();
+          onInteractOutside?.(event);
+        }}
+        onFocusOutside={(event) => {
+          if (isUiSelectEvent(event)) event.preventDefault();
+          onFocusOutside?.(event);
+        }}
         className={cn(
           "fixed left-1/2 top-1/2 z-50 w-[min(94vw,34rem)] max-h-[90dvh] overflow-y-auto -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-outer)] border border-border bg-warm-white p-5 sm:p-6 shadow-[var(--shadow-elevated)] focus:outline-none",
           className,

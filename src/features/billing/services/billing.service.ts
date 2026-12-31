@@ -62,7 +62,7 @@ export async function listInvoices(salonId: string): Promise<InvoiceSummary[]> {
      LEFT JOIN public.customers c ON c.id = i.customer_id
      WHERE i.salon_id = $1
      ORDER BY i.created_at DESC
-     LIMIT 100`,
+     LIMIT 250`,
     [salonId],
   );
 
@@ -93,13 +93,14 @@ export async function listBillableAppointments(
     query<{
       id: string;
       starts_at: Date | string;
+      status: BillableAppointment["status"];
       customer_id: string | null;
       customer_name: string;
       employee_id: string | null;
       employee_name: string | null;
       booked_total: string;
     }>(
-      `SELECT a.id, a.starts_at, a.customer_id, c.full_name AS customer_name,
+      `SELECT a.id, a.starts_at, a.status::text AS status, a.customer_id, c.full_name AS customer_name,
               a.employee_id, e.full_name AS employee_name, a.booked_total
        FROM public.appointments a
        JOIN public.customers c ON c.id = a.customer_id
@@ -110,8 +111,14 @@ export async function listBillableAppointments(
            SELECT 1 FROM public.invoices i
            WHERE i.appointment_id = a.id AND i.status <> 'void'
          )
-       ORDER BY a.starts_at DESC
-       LIMIT 30`,
+       ORDER BY
+         CASE a.status
+           WHEN 'completed' THEN 0
+           WHEN 'in_service' THEN 1
+           ELSE 2
+         END ASC,
+         a.starts_at ASC
+       LIMIT 60`,
       [salonId],
     ),
     query<{
@@ -146,6 +153,7 @@ export async function listBillableAppointments(
   return apptRes.rows.map((a) => ({
     id: a.id,
     starts_at: new Date(a.starts_at).toISOString(),
+    status: a.status,
     customer_id: a.customer_id,
     customer_name: a.customer_name,
     employee_id: a.employee_id,

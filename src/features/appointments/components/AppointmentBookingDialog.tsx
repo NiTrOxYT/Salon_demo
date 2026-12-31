@@ -1,7 +1,13 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
-import { AlertCircle, Clock, Loader2 } from "lucide-react";
+import { useActionState, useEffect, useMemo, useState } from "react";
+import { addDays, format } from "date-fns";
+import { AlertCircle, Clock, Loader2, Search, X } from "lucide-react";
+import {
+  filterAndGroupServices,
+  getCategoryOptions,
+  type BookableService,
+} from "@/app/(public)/booking/service-picker.utils";
 import { createAppointmentAction } from "../actions/appointment.actions";
 import type {
   AvailabilitySlot,
@@ -9,6 +15,11 @@ import type {
   SelectableCustomer,
   SelectableService,
 } from "../types/appointment.types";
+import {
+  isWalkInCustomerName,
+  resolveBookingSourceForCustomer,
+  WALK_IN_SENTINEL,
+} from "../utils/pipeline";
 import { formatCurrency, formatDuration } from "@/lib/formatting/currency";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,10 +29,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input, Label, Select, Textarea } from "@/components/ui/input";
+import { Input, Label, Textarea } from "@/components/ui/input";
+import { UiSelect, type UiSelectOption } from "@/components/ui/ui-select";
 import type { ActionResult } from "@/types/common.types";
 
 const initialResult: ActionResult<{ id: string }> = { success: false };
+
+const SOURCE_OPTIONS: UiSelectOption[] = [
+  { value: "walk_in", label: "Walk-in", description: "Guest arrived at front desk" },
+  { value: "staff", label: "Front Desk / Staff", description: "Scheduled by team" },
+  { value: "phone", label: "Phone Call", description: "Booked via phone" },
+  { value: "online", label: "Online", description: "Web booking" },
+];
 
 interface AppointmentBookingDialogProps {
   open: boolean;
@@ -42,13 +61,23 @@ export function AppointmentBookingDialog({
   employees,
   services,
 }: AppointmentBookingDialogProps) {
-  const [customerId, setCustomerId] = useState(customers[0]?.id ?? "");
+  const [customerId, setCustomerId] = useState(
+    customers[0]?.id ?? WALK_IN_SENTINEL,
+  );
   const [employeeId, setEmployeeId] = useState<string>("any");
   const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>(
     services[0] ? [services[0].id] : [],
   );
+  const [serviceCategory, setServiceCategory] = useState("all");
+  const [serviceSearch, setServiceSearch] = useState("");
   const [date, setDate] = useState(defaultDate);
-  const [source, setSource] = useState("staff");
+  const [source, setSource] = useState(() =>
+    resolveBookingSourceForCustomer({
+      customerId: customers[0]?.id ?? WALK_IN_SENTINEL,
+      customerName: customers[0]?.full_name,
+      selectedSource: "staff",
+    }),
+  );
   const [selectedSlotIso, setSelectedSlotIso] = useState("");
   const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
   const [loadingSlots, setLoadingSlots] = useState(false);
@@ -57,6 +86,83 @@ export function AppointmentBookingDialog({
     buffer: 0,
     total: 0,
   });
+
+  const customerOptions = useMemo<UiSelectOption[]>(() => {
+    const hasWalkIn = customers.some((c) => isWalkInCustomerName(c.full_name));
+    const list: UiSelectOption[] = [];
+    if (!hasWalkIn) {
+      list.push({
+        value: WALK_IN_SENTINEL,
+        label: "Walk-in guest",
+        description: "Auto-sets booking source to Walk-in",
+      });
+    }
+    for (const c of customers) {
+      list.push({
+        value: c.id,
+        label: c.full_name,
+        description: isWalkInCustomerName(c.full_name)
+          ? "Walk-in (auto-sets source)"
+          : c.phone,
+      });
+    }
+    return list;
+  }, [customers]);
+
+  const catalogServices = useMemo<BookableService[]>(
+    () => services.map((s) => ({ ...s, description: null })),
+    [services],
+  );
+
+  const serviceCategoryOptions = useMemo<UiSelectOption[]>(() => {
+    const cats = getCategoryOptions(catalogServices);
+    return [
+      { value: "all", label: `All categories (${services.length})` },
+      ...cats.map((c) => ({ value: c.name, label: `${c.name} (${c.count})` })),
+    ];
+  }, [catalogServices, services.length]);
+
+  const groupedServices = useMemo(
+    () => filterAndGroupServices(catalogServices, serviceCategory, serviceSearch),
+    [catalogServices, serviceCategory, serviceSearch],
+  );
+
+  const serviceById = useMemo(
+    () => new Map(services.map((s) => [s.id, s])),
+    [services],
+  );
+
+  const employeeOptions = useMemo<UiSelectOption[]>(
+    () => [
+      { value: "any", label: "Any available stylist", description: "Auto-assign open chair" },
+      ...employees.map((e) => ({
+        value: e.id,
+        label: e.full_name,
+        description: e.title ?? undefined,
+      })),
+    ],
+    [employees],
+  );
+
+  const selectedCustomer = useMemo(
+    () => customers.find((c) => c.id === customerId) ?? null,
+    [customers, customerId],
+  );
+  const isWalkInSelected =
+    customerId === WALK_IN_SENTINEL ||
+    isWalkInCustomerName(selectedCustomer?.full_name);
+
+  function handleCustomerChange(nextCustomerId: string) {
+    setCustomerId(nextCustomerId);
+    const nextCustomer = customers.find((c) => c.id === nextCustomerId);
+    setSource((curr) =>
+      resolveBookingSourceForCustomer({
+        customerId: nextCustomerId,
+        customerName: nextCustomer?.full_name,
+        selectedSource: curr,
+      }),
+    );
+  }
 
   const [state, formAction, isPending] = useActionState(
     async (prev: ActionResult<{ id: string }>, formData: FormData) => {
@@ -124,9 +230,12 @@ export function AppointmentBookingDialog({
     );
   }
 
+  const todayStr = format(new Date(), "yyyy-MM-dd");
+  const tomorrowStr = format(addDays(new Date(), 1), "yyyy-MM-dd");
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[min(95vw,40rem)]">
+      <DialogContent className="w-[min(95vw,42rem)]">
         <DialogHeader>
           <DialogTitle>New appointment</DialogTitle>
           <DialogDescription>
@@ -154,102 +263,191 @@ export function AppointmentBookingDialog({
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <Label htmlFor="bk-customer">Customer *</Label>
-              <Select
+              <UiSelect
                 id="bk-customer"
                 name="customer_id"
                 value={customerId}
-                onChange={(e) => setCustomerId(e.target.value)}
+                onValueChange={handleCustomerChange}
+                options={customerOptions}
+                placeholder="Select customer…"
+                searchable
+                searchPlaceholder="Search name or phone…"
                 required
-              >
-                <option value="" disabled>
-                  Select customer…
-                </option>
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.full_name} ({c.phone})
-                  </option>
-                ))}
-              </Select>
+              />
             </div>
             <div>
               <Label htmlFor="bk-source">Booking source</Label>
-              <Select
+              <UiSelect
                 id="bk-source"
                 name="source"
-                value={source}
-                onChange={(e) => setSource(e.target.value)}
-              >
-                <option value="staff">Front Desk / Staff</option>
-                <option value="phone">Phone Call</option>
-                <option value="walk_in">Walk-in</option>
-                <option value="online">Online</option>
-              </Select>
+                value={isWalkInSelected ? "walk_in" : source}
+                onValueChange={setSource}
+                options={SOURCE_OPTIONS}
+                disabled={isWalkInSelected}
+              />
+              {isWalkInSelected ? (
+                <p className="mt-1 text-[11px] text-muted-coffee">
+                  Automatically set to Walk-in for walk-in guests.
+                </p>
+              ) : null}
             </div>
           </div>
 
-          <fieldset>
-            <legend className="mb-1.5 block text-xs font-medium text-deep-espresso">
-              Services *
-            </legend>
+          <fieldset className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <legend className="block text-xs font-medium text-deep-espresso">
+                Services *
+              </legend>
+              <span className="text-[11px] font-medium text-muted-coffee tabular-nums">
+                {selectedServiceIds.length} selected
+              </span>
+            </div>
+
+            {selectedServiceIds.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {selectedServiceIds.map((id) => {
+                  const svc = serviceById.get(id);
+                  if (!svc) return null;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => toggleService(id)}
+                      className="inline-flex items-center gap-1 rounded-full bg-[var(--color-obsidian-espresso)] px-2.5 py-1 text-[11px] font-medium text-warm-white hover:bg-[var(--color-signal-terracotta)] transition-colors cursor-pointer"
+                    >
+                      <span className="max-w-[180px] truncate">{svc.name}</span>
+                      <X className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+
             {services.length === 0 ? (
               <p className="rounded-lg border border-dashed border-border-strong p-3 text-xs text-muted-coffee">
                 No active services found. Add services under /services first.
               </p>
             ) : (
-              <div className="grid max-h-40 gap-2 overflow-y-auto rounded-xl border border-border bg-ivory/40 p-2.5 sm:grid-cols-2">
-                {services.map((svc) => {
-                  const checked = selectedServiceIds.includes(svc.id);
-                  return (
-                    <label
-                      key={svc.id}
-                      className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-xs cursor-pointer transition-colors ${
-                        checked
-                          ? "border-caramel bg-warm-white"
-                          : "border-transparent bg-warm-white/60 hover:border-border"
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleService(svc.id)}
-                        className="mt-0.5 h-3.5 w-3.5 accent-caramel"
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="block font-medium text-deep-espresso truncate">
-                          {svc.name}
-                        </span>
-                        <span className="text-[11px] text-muted-coffee tabular-nums">
-                          {formatDuration(svc.duration_minutes)} ·{" "}
-                          {formatCurrency(svc.price, currencyCode)}
-                        </span>
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
+              <>
+                <div className="grid gap-2 sm:grid-cols-[190px_1fr]">
+                  <UiSelect
+                    ariaLabel="Filter services by category"
+                    value={serviceCategory}
+                    onValueChange={setServiceCategory}
+                    options={serviceCategoryOptions}
+                    searchable={serviceCategoryOptions.length > 7}
+                    searchPlaceholder="Find category…"
+                    triggerClassName="h-9 text-[12.5px]"
+                  />
+                  <div className="relative">
+                    <Search
+                      className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-coffee"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="search"
+                      aria-label="Search services"
+                      value={serviceSearch}
+                      onChange={(e) => setServiceSearch(e.target.value)}
+                      placeholder="Search service name…"
+                      className="h-9 w-full rounded-[var(--radius-control)] border border-[var(--color-obsidian-espresso)]/18 bg-warm-white pl-8 pr-3 text-[12.5px] text-[var(--color-obsidian-espresso)] placeholder:text-muted-coffee/70 focus:border-[var(--color-signal-terracotta)] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {groupedServices.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-border px-4 py-4 text-center text-xs text-muted-coffee">
+                    No services match this category or search.
+                  </p>
+                ) : (
+                  <div className="max-h-56 space-y-3 overflow-y-auto rounded-xl border border-border bg-ivory/40 p-2.5">
+                    {groupedServices.map((group) => (
+                      <div key={group.category} className="space-y-1.5">
+                        <p className="px-1 text-[11px] font-semibold text-muted-coffee">
+                          {group.category} ({group.services.length})
+                        </p>
+                        <div className="grid gap-1.5 sm:grid-cols-2">
+                          {group.services.map((svc) => {
+                            const checked = selectedServiceIds.includes(svc.id);
+                            return (
+                              <label
+                                key={svc.id}
+                                className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-xs cursor-pointer transition-colors ${
+                                  checked
+                                    ? "border-[var(--color-signal-terracotta)] bg-warm-white"
+                                    : "border-transparent bg-warm-white/70 hover:border-border"
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleService(svc.id)}
+                                  className="mt-0.5 h-3.5 w-3.5 accent-caramel"
+                                />
+                                <span className="min-w-0 flex-1">
+                                  <span className="block font-medium text-deep-espresso truncate">
+                                    {svc.name}
+                                  </span>
+                                  <span className="text-[11px] text-muted-coffee tabular-nums">
+                                    {formatDuration(svc.duration_minutes)} ·{" "}
+                                    {formatCurrency(svc.price, currencyCode)}
+                                  </span>
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
             )}
           </fieldset>
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <Label htmlFor="bk-employee">Stylist</Label>
-              <Select
+              <UiSelect
                 id="bk-employee"
                 name="employee_id"
                 value={employeeId}
-                onChange={(e) => setEmployeeId(e.target.value)}
-              >
-                <option value="any">Any available stylist</option>
-                {employees.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.full_name}
-                    {e.title ? ` · ${e.title}` : ""}
-                  </option>
-                ))}
-              </Select>
+                onValueChange={setEmployeeId}
+                options={employeeOptions}
+                searchable={employees.length > 6}
+                searchPlaceholder="Search stylist…"
+              />
             </div>
             <div>
-              <Label htmlFor="bk-date">Date *</Label>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <Label htmlFor="bk-date" className="mb-0">
+                  Date *
+                </Label>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setDate(todayStr)}
+                    className={`rounded-md px-2 py-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                      date === todayStr
+                        ? "bg-[var(--color-obsidian-espresso)] text-warm-white"
+                        : "bg-[var(--color-alabaster)] text-muted-coffee hover:text-[var(--color-obsidian-espresso)]"
+                    }`}
+                  >
+                    Today
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDate(tomorrowStr)}
+                    className={`rounded-md px-2 py-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                      date === tomorrowStr
+                        ? "bg-[var(--color-obsidian-espresso)] text-warm-white"
+                        : "bg-[var(--color-alabaster)] text-muted-coffee hover:text-[var(--color-obsidian-espresso)]"
+                    }`}
+                  >
+                    Tomorrow
+                  </button>
+                </div>
+              </div>
               <Input
                 id="bk-date"
                 type="date"

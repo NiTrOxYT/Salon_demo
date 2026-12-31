@@ -19,7 +19,10 @@ export const BOOKING_SOURCES = [
 ] as const;
 
 export const createAppointmentSchema = z.object({
-  customer_id: z.string().uuid("Select a customer."),
+  customer_id: z.union([
+    z.string().uuid("Select a customer."),
+    z.literal("__walk_in__"),
+  ]),
   employee_id: z.union([z.string().uuid(), z.literal("any")]),
   service_ids: z
     .array(z.string().uuid())

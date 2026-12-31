@@ -3,6 +3,10 @@ import Link from "next/link";
 import { requireSession } from "@/lib/auth/session";
 import { query } from "@/lib/db/pool";
 import { MyDayClient, type MyDayPendingRequest } from "./MyDayClient";
+import {
+  RescheduleRequestsPanel,
+  type PendingRescheduleRequestItem,
+} from "@/features/appointments/components/RescheduleRequestsPanel";
 
 export const metadata: Metadata = {
   title: "My Day",
@@ -64,7 +68,7 @@ export default async function MyDayPage() {
     );
   }
 
-  const [attRes, pendingRes, apptRes] = await Promise.all([
+  const [attRes, pendingRes, apptRes, rescheduleRes] = await Promise.all([
     query<{
       work_date: Date | string;
       status: string;
@@ -147,6 +151,41 @@ export default async function MyDayPage() {
        LIMIT 40`,
       [session.salonId, employee.id, session.timezone, todayDate],
     ),
+    query<{
+      id: string;
+      appointment_id: string;
+      customer_name: string;
+      stylist_name: string | null;
+      services_summary: string | null;
+      current_starts_at: Date | string;
+      requested_starts_at: Date | string;
+      reason: string | null;
+    }>(
+      `SELECT r.id,
+              r.appointment_id,
+              c.full_name AS customer_name,
+              e.full_name AS stylist_name,
+              string_agg(aps.service_name_snapshot, ', ' ORDER BY aps.created_at) AS services_summary,
+              a.starts_at AS current_starts_at,
+              r.requested_starts_at,
+              r.reason
+       FROM public.appointment_reschedule_requests r
+       JOIN public.appointments a ON a.id = r.appointment_id
+       JOIN public.customers c ON c.id = r.customer_id
+       LEFT JOIN public.employees e ON e.id = COALESCE(a.employee_id, r.employee_id)
+       LEFT JOIN public.appointment_services aps ON aps.appointment_id = a.id
+       WHERE r.salon_id = $1
+         AND r.status = 'pending'
+         AND (
+           a.employee_id = $2
+           OR r.employee_id = $2
+           OR (a.employee_id IS NULL AND $2 = ANY(a.candidate_employee_ids))
+         )
+       GROUP BY r.id, c.full_name, e.full_name, a.starts_at
+       ORDER BY r.created_at ASC
+       LIMIT 25`,
+      [session.salonId, employee.id],
+    ),
   ]);
 
   const recentAttendance = attRes.rows.map((r) => ({
@@ -186,6 +225,18 @@ export default async function MyDayPage() {
     isToday: a.local_date === todayDate,
   }));
 
+  const pendingReschedules: PendingRescheduleRequestItem[] =
+    rescheduleRes.rows.map((r) => ({
+      id: r.id,
+      appointmentId: r.appointment_id,
+      customerName: r.customer_name,
+      stylistName: r.stylist_name,
+      servicesSummary: r.services_summary || "Salon service",
+      currentStartsAt: new Date(r.current_starts_at).toISOString(),
+      requestedStartsAt: new Date(r.requested_starts_at).toISOString(),
+      reason: r.reason,
+    }));
+
   return (
     <div className="space-y-8">
       <div className="space-y-1.5">
@@ -198,6 +249,11 @@ export default async function MyDayPage() {
           Mark attendance, accept booking requests, and manage your chairs.
         </p>
       </div>
+
+      <RescheduleRequestsPanel
+        requests={pendingReschedules}
+        timezone={session.timezone}
+      />
 
       <MyDayClient
         timezone={session.timezone}

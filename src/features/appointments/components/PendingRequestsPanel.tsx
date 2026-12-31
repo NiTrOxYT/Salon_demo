@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { Check, Loader2 } from "lucide-react";
 import { acceptBookingRequestAsAdminAction } from "../actions/booking-requests.actions";
 import { formatCurrency } from "@/lib/formatting/currency";
+import { UiSelect } from "@/components/ui/ui-select";
 
 export interface AdminPendingRequest {
   id: string;
@@ -120,23 +121,22 @@ export function PendingRequestsPanel({
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <select
-                  aria-label={`Assign stylist for ${req.customerName}`}
+                <UiSelect
+                  ariaLabel={`Assign stylist for ${req.customerName}`}
                   value={currentEmp}
-                  onChange={(e) =>
+                  onValueChange={(val) =>
                     setSelectedByAppt((prev) => ({
                       ...prev,
-                      [req.id]: e.target.value,
+                      [req.id]: val,
                     }))
                   }
-                  className="h-9 rounded-[var(--radius-control)] border border-warm-white/20 bg-[#0E0B09] px-3 text-[12.5px] text-warm-white focus:border-[var(--color-signal-terracotta)] focus:outline-none"
-                >
-                  {eligibleEmployees.map((emp) => (
-                    <option key={emp.id} value={emp.id}>
-                      {emp.full_name}
-                    </option>
-                  ))}
-                </select>
+                  options={eligibleEmployees.map((emp) => ({
+                    value: emp.id,
+                    label: emp.full_name,
+                  }))}
+                  className="min-w-[160px]"
+                  triggerClassName="h-9 border-warm-white/20 bg-[#0E0B09] text-[12.5px] text-warm-white hover:border-warm-white/40"
+                />
 
                 <button
                   type="button"

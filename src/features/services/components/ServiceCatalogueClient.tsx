@@ -1,12 +1,25 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { AlertCircle, FolderPlus, Loader2, Pencil, Plus, Search, Sparkles } from "lucide-react";
+import { useActionState, useMemo, useRef, useState } from "react";
+import {
+  AlertCircle,
+  FolderPlus,
+  GripVertical,
+  Loader2,
+  Pencil,
+  Plus,
+  Search,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 import {
   addServiceVariantAction,
   createServiceCategoryAction,
+  deleteServiceCategoryAction,
+  reorderServiceCategoriesAction,
   saveServiceAction,
   toggleServiceStatusAction,
+  updateServiceCategoryAction,
 } from "../actions/service.actions";
 import type { ServiceCategory, ServiceWithRelations } from "../types/service.types";
 import { formatCurrency, formatDuration } from "@/lib/formatting/currency";
@@ -44,8 +57,119 @@ export function ServiceCatalogueClient({
   const [editingService, setEditingService] = useState<ServiceWithRelations | null>(null);
   const [serviceDialogOpen, setServiceDialogOpen] = useState(false);
   const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
+  const [editingCategory, setEditingCategory] = useState<ServiceCategory | null>(null);
+  const [deletingCategory, setDeletingCategory] = useState<ServiceCategory | null>(null);
+  const [deletingCatBusy, setDeletingCatBusy] = useState(false);
+  const [deleteCatError, setDeleteCatError] = useState<string | null>(null);
   const [variantTarget, setVariantTarget] = useState<ServiceWithRelations | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
+  const [dragOrderIds, setDragOrderIds] = useState<string[] | null>(null);
+  const [draggingCatId, setDraggingCatId] = useState<string | null>(null);
+  const [savingOrder, setSavingOrder] = useState(false);
+  const dragStartOrderRef = useRef<string[]>([]);
+  const latestOrderRef = useRef<string[]>([]);
+
+  const orderedCategories = useMemo(() => {
+    if (!dragOrderIds) return categories;
+    const byId = new Map(categories.map((c) => [c.id, c]));
+    const ordered: ServiceCategory[] = [];
+    for (const id of dragOrderIds) {
+      const cat = byId.get(id);
+      if (cat) {
+        ordered.push(cat);
+        byId.delete(id);
+      }
+    }
+    for (const remaining of byId.values()) ordered.push(remaining);
+    return ordered;
+  }, [categories, dragOrderIds]);
+
+  function moveCategory(fromId: string, toId: string) {
+    if (fromId === toId) return;
+    const base = latestOrderRef.current.length
+      ? latestOrderRef.current
+      : orderedCategories.map((c) => c.id);
+    const fromIdx = base.indexOf(fromId);
+    const toIdx = base.indexOf(toId);
+    if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return;
+    const next = [...base];
+    const [moved] = next.splice(fromIdx, 1);
+    if (!moved) return;
+    next.splice(toIdx, 0, moved);
+    latestOrderRef.current = next;
+    setDragOrderIds(next);
+  }
+
+  async function persistOrder(prevIds: string[]) {
+    const nextIds = latestOrderRef.current;
+    const changed = nextIds.some((id, i) => id !== prevIds[i]);
+    if (!changed) {
+      setDragOrderIds(null);
+      return;
+    }
+
+    setStatusError(null);
+    setSavingOrder(true);
+    try {
+      const res = await reorderServiceCategoriesAction(nextIds);
+      if (!res.success) {
+        setDragOrderIds(null);
+        latestOrderRef.current = prevIds;
+        setStatusError(res.error ?? "Could not save category order.");
+      } else {
+        setDragOrderIds(nextIds);
+      }
+    } finally {
+      setSavingOrder(false);
+    }
+  }
+
+  function startCategoryDrag(catId: string, e: React.PointerEvent<HTMLButtonElement>) {
+    if (!canManage || orderedCategories.length < 2) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const startIds = orderedCategories.map((c) => c.id);
+    dragStartOrderRef.current = startIds;
+    latestOrderRef.current = startIds;
+    setDraggingCatId(catId);
+
+    const onMove = (ev: PointerEvent) => {
+      const target = document
+        .elementFromPoint(ev.clientX, ev.clientY)
+        ?.closest<HTMLElement>("[data-category-pill-id]");
+      const overId = target?.dataset.categoryPillId;
+      if (overId && overId !== catId) {
+        moveCategory(catId, overId);
+      }
+    };
+
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      setDraggingCatId(null);
+      void persistOrder(dragStartOrderRef.current);
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  }
+
+  async function handleCategoryKeyMove(
+    catId: string,
+    delta: -1 | 1,
+  ) {
+    const prevIds = orderedCategories.map((c) => c.id);
+    latestOrderRef.current = prevIds;
+    const idx = prevIds.indexOf(catId);
+    const nextIdx = idx + delta;
+    if (idx < 0 || nextIdx < 0 || nextIdx >= prevIds.length) return;
+    const targetId = prevIds[nextIdx];
+    if (!targetId) return;
+    moveCategory(catId, targetId);
+    await persistOrder(prevIds);
+  }
 
   const [saveState, saveAction, isSaving] = useActionState(
     async (prev: ActionResult, formData: FormData) => {
@@ -60,14 +184,37 @@ export function ServiceCatalogueClient({
   );
   const [catState, catAction, isSavingCat] = useActionState(
     async (prev: ActionResult, formData: FormData) => {
-      const result = await createServiceCategoryAction(prev, formData);
+      const id = String(formData.get("id") ?? "").trim();
+      const result = id
+        ? await updateServiceCategoryAction(prev, formData)
+        : await createServiceCategoryAction(prev, formData);
       if (result.success) {
         setCategoryDialogOpen(false);
+        setEditingCategory(null);
       }
       return result;
     },
     initialResult,
   );
+
+  async function handleConfirmDeleteCategory() {
+    if (!deletingCategory) return;
+    setDeleteCatError(null);
+    setDeletingCatBusy(true);
+    try {
+      const res = await deleteServiceCategoryAction(deletingCategory.id);
+      if (!res.success) {
+        setDeleteCatError(res.error ?? "Could not delete category.");
+        return;
+      }
+      if (selectedCategory === deletingCategory.id) {
+        setSelectedCategory("all");
+      }
+      setDeletingCategory(null);
+    } finally {
+      setDeletingCatBusy(false);
+    }
+  }
   const [variantState, variantAction, isSavingVariant] = useActionState(
     async (prev: ActionResult, formData: FormData) => {
       const result = await addServiceVariantAction(prev, formData);
@@ -135,7 +282,7 @@ export function ServiceCatalogueClient({
             className="w-44 min-h-[40px]"
           >
             <option value="all">All categories</option>
-            {categories.map((cat) => (
+            {orderedCategories.map((cat) => (
               <option key={cat.id} value={cat.id}>
                 {cat.name}
               </option>
@@ -149,7 +296,10 @@ export function ServiceCatalogueClient({
               type="button"
               variant="outline"
               size="md"
-              onClick={() => setCategoryDialogOpen(true)}
+              onClick={() => {
+                setEditingCategory(null);
+                setCategoryDialogOpen(true);
+              }}
             >
               <FolderPlus className="h-4 w-4" aria-hidden="true" />
               New Category
@@ -169,6 +319,122 @@ export function ServiceCatalogueClient({
         >
           <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{statusError}</span>
+        </div>
+      ) : null}
+
+      {/* Categories Strip — drag grip to reorder view order across the site */}
+      {orderedCategories.length > 0 ? (
+        <div className="space-y-1.5">
+          {canManage && orderedCategories.length > 1 ? (
+            <div className="flex items-center justify-between gap-2 text-[11.5px] text-muted-coffee">
+              <span>Drag the handle to reorder categories across menus and booking.</span>
+              {savingOrder ? (
+                <span className="inline-flex items-center gap-1 text-[var(--color-obsidian-espresso)]">
+                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                  Saving order…
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+          <div className="flex flex-wrap items-center gap-2">
+            {orderedCategories.map((cat) => {
+              const count = services.filter((s) => s.category_id === cat.id).length;
+              const isActive = selectedCategory === cat.id;
+              const isDragging = draggingCatId === cat.id;
+              return (
+                <div
+                  key={cat.id}
+                  data-category-pill-id={cat.id}
+                  className={`inline-flex items-center gap-1 rounded-full border pl-2 pr-1.5 py-1 text-[12px] transition-[border-color,background-color,opacity] duration-150 ${
+                    isDragging
+                      ? "border-[var(--color-signal-terracotta)] opacity-75 ring-2 ring-[var(--color-signal-terracotta)]/25"
+                      : isActive
+                        ? "border-[var(--color-obsidian-espresso)] bg-[var(--color-obsidian-espresso)] text-warm-white"
+                        : "border-[var(--color-obsidian-espresso)]/14 bg-warm-white text-[var(--color-obsidian-espresso)]"
+                  }`}
+                >
+                  {canManage && orderedCategories.length > 1 ? (
+                    <button
+                      type="button"
+                      onPointerDown={(e) => startCategoryDrag(cat.id, e)}
+                      onKeyDown={(e) => {
+                        if (e.key === "ArrowLeft") {
+                          e.preventDefault();
+                          void handleCategoryKeyMove(cat.id, -1);
+                        } else if (e.key === "ArrowRight") {
+                          e.preventDefault();
+                          void handleCategoryKeyMove(cat.id, 1);
+                        }
+                      }}
+                      aria-label={`Reorder category ${cat.name}. Drag or press Left/Right arrows.`}
+                      title="Drag to reorder"
+                      className={`inline-flex h-6 w-5 items-center justify-center rounded-full touch-none cursor-grab active:cursor-grabbing ${
+                        isActive
+                          ? "text-soft-oat/65 hover:text-warm-white"
+                          : "text-muted-coffee/70 hover:text-[var(--color-obsidian-espresso)]"
+                      }`}
+                    >
+                      <GripVertical className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedCategory((curr) => (curr === cat.id ? "all" : cat.id))
+                    }
+                    className={`inline-flex items-center gap-1.5 font-medium cursor-pointer ${
+                      canManage && orderedCategories.length > 1 ? "" : "pl-1"
+                    }`}
+                  >
+                    <span>{cat.name}</span>
+                    <span
+                      className={`tabular-nums text-[11px] ${
+                        isActive ? "text-soft-oat/70" : "text-muted-coffee"
+                      }`}
+                    >
+                      ({count})
+                    </span>
+                  </button>
+                  {canManage ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingCategory(cat);
+                          setCategoryDialogOpen(true);
+                        }}
+                        aria-label={`Edit category ${cat.name}`}
+                        title="Edit category"
+                        className={`ml-1 inline-flex h-6 w-6 items-center justify-center rounded-full transition-colors cursor-pointer ${
+                          isActive
+                            ? "text-soft-oat/75 hover:bg-warm-white/15 hover:text-warm-white"
+                            : "text-muted-coffee hover:bg-[var(--color-alabaster)] hover:text-[var(--color-obsidian-espresso)]"
+                        }`}
+                      >
+                        <Pencil className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteCatError(null);
+                          setDeletingCategory(cat);
+                        }}
+                        aria-label={`Delete category ${cat.name}`}
+                        title="Delete category"
+                        className={`inline-flex h-6 w-6 items-center justify-center rounded-full transition-colors cursor-pointer ${
+                          isActive
+                            ? "text-[#F6B4A8] hover:bg-warm-white/15"
+                            : "text-muted-coffee hover:bg-danger-soft hover:text-danger"
+                        }`}
+                      >
+                        <Trash2 className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                    </>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
         </div>
       ) : null}
 
@@ -385,7 +651,7 @@ export function ServiceCatalogueClient({
                 defaultValue={editingService?.category_id ?? ""}
               >
                 <option value="">Uncategorized</option>
-                {categories.map((cat) => (
+                {orderedCategories.map((cat) => (
                   <option key={cat.id} value={cat.id}>
                     {cat.name}
                   </option>
@@ -507,16 +773,33 @@ export function ServiceCatalogueClient({
         </DialogContent>
       </Dialog>
 
-      {/* New Category Dialog */}
-      <Dialog open={categoryDialogOpen} onOpenChange={setCategoryDialogOpen}>
+      {/* Create / Edit Category Dialog */}
+      <Dialog
+        open={categoryDialogOpen}
+        onOpenChange={(open) => {
+          setCategoryDialogOpen(open);
+          if (!open) setEditingCategory(null);
+        }}
+      >
         <DialogContent className="w-[min(94vw,26rem)]">
           <DialogHeader>
-            <DialogTitle>New category</DialogTitle>
+            <DialogTitle>
+              {editingCategory ? "Edit category" : "New category"}
+            </DialogTitle>
             <DialogDescription>
-              Group services into clear sections like Hair, Facial, or Spa.
+              {editingCategory
+                ? "Rename or update the note for this service category."
+                : "Group services into clear sections like Hair, Facial, or Spa."}
             </DialogDescription>
           </DialogHeader>
-          <form action={catAction} className="space-y-4">
+          <form
+            key={editingCategory?.id ?? "new-cat"}
+            action={catAction}
+            className="space-y-4"
+          >
+            {editingCategory ? (
+              <input type="hidden" name="id" value={editingCategory.id} />
+            ) : null}
             {catState.error ? (
               <div
                 role="alert"
@@ -532,6 +815,7 @@ export function ServiceCatalogueClient({
               <Input
                 id="cat-name"
                 name="name"
+                defaultValue={editingCategory?.name ?? ""}
                 placeholder="e.g. Hair Colour"
                 required
               />
@@ -541,6 +825,7 @@ export function ServiceCatalogueClient({
               <Textarea
                 id="cat-desc"
                 name="description"
+                defaultValue={editingCategory?.description ?? ""}
                 placeholder="Optional note for staff and guests."
               />
             </div>
@@ -548,15 +833,81 @@ export function ServiceCatalogueClient({
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setCategoryDialogOpen(false)}
+                onClick={() => {
+                  setCategoryDialogOpen(false);
+                  setEditingCategory(null);
+                }}
               >
                 Cancel
               </Button>
               <Button type="submit" disabled={isSavingCat}>
-                {isSavingCat ? "Creating…" : "Create Category"}
+                {isSavingCat
+                  ? editingCategory
+                    ? "Saving…"
+                    : "Creating…"
+                  : editingCategory
+                    ? "Save Changes"
+                    : "Create Category"}
               </Button>
             </div>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Category Confirmation Dialog */}
+      <Dialog
+        open={Boolean(deletingCategory)}
+        onOpenChange={(open) => {
+          if (!open && !deletingCatBusy) {
+            setDeletingCategory(null);
+            setDeleteCatError(null);
+          }
+        }}
+      >
+        <DialogContent className="w-[min(94vw,26rem)]">
+          <DialogHeader>
+            <DialogTitle>Delete category “{deletingCategory?.name}”?</DialogTitle>
+            <DialogDescription>
+              Services in this category will remain intact and move to
+              Uncategorized.
+            </DialogDescription>
+          </DialogHeader>
+          {deleteCatError ? (
+            <p
+              role="alert"
+              className="rounded-lg border border-[#E7C0B8] bg-danger-soft px-3 py-2 text-xs text-danger"
+            >
+              {deleteCatError}
+            </p>
+          ) : null}
+          <div className="flex justify-end gap-2 pt-2 border-t border-border">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={deletingCatBusy}
+              onClick={() => setDeletingCategory(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              disabled={deletingCatBusy}
+              onClick={handleConfirmDeleteCategory}
+            >
+              {deletingCatBusy ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  Deleting…
+                </>
+              ) : (
+                <>
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  Delete category
+                </>
+              )}
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
 

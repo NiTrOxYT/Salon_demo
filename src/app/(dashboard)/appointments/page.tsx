@@ -18,16 +18,18 @@ import {
   AppointmentsClient,
   listAppointmentsInRange,
   listBookableEmployees,
-  listEmployeeSchedules,
   listSelectableCustomers,
   listSelectableServices,
-  listUpcomingLeaves,
   type CalendarViewMode,
 } from "@/features/appointments";
 import {
   PendingRequestsPanel,
   type AdminPendingRequest,
 } from "@/features/appointments/components/PendingRequestsPanel";
+import {
+  RescheduleRequestsPanel,
+  type PendingRescheduleRequestItem,
+} from "@/features/appointments/components/RescheduleRequestsPanel";
 
 export const metadata: Metadata = {
   title: "Appointments",
@@ -99,7 +101,7 @@ export default async function AppointmentsPage({
         ? endOfWeek(anchor, { weekStartsOn: 1 })
         : endOfMonth(anchor);
 
-  const [appointments, allEmployees, schedules, leaves, services, customers, pendingRes] =
+  const [appointments, allEmployees, services, customers, pendingRes, rescheduleRes] =
     await Promise.all([
       listAppointmentsInRange(
         session.salonId,
@@ -108,8 +110,6 @@ export default async function AppointmentsPage({
         restrictedEmployeeId,
       ),
       listBookableEmployees(session.salonId),
-      listEmployeeSchedules(session.salonId),
-      listUpcomingLeaves(session.salonId),
       listSelectableServices(session.salonId),
       listSelectableCustomers(session.salonId),
       canManage
@@ -137,6 +137,43 @@ export default async function AppointmentsPage({
             [session.salonId],
           )
         : Promise.resolve({ rows: [] }),
+      query<{
+        id: string;
+        appointment_id: string;
+        customer_name: string;
+        stylist_name: string | null;
+        services_summary: string | null;
+        current_starts_at: Date | string;
+        requested_starts_at: Date | string;
+        reason: string | null;
+      }>(
+        `SELECT r.id,
+                r.appointment_id,
+                c.full_name AS customer_name,
+                e.full_name AS stylist_name,
+                string_agg(aps.service_name_snapshot, ', ' ORDER BY aps.created_at) AS services_summary,
+                a.starts_at AS current_starts_at,
+                r.requested_starts_at,
+                r.reason
+         FROM public.appointment_reschedule_requests r
+         JOIN public.appointments a ON a.id = r.appointment_id
+         JOIN public.customers c ON c.id = r.customer_id
+         LEFT JOIN public.employees e ON e.id = COALESCE(a.employee_id, r.employee_id)
+         LEFT JOIN public.appointment_services aps ON aps.appointment_id = a.id
+         WHERE r.salon_id = $1
+           AND r.status = 'pending'
+           ${
+             restrictedEmployeeId
+               ? `AND (a.employee_id = $2 OR r.employee_id = $2 OR (a.employee_id IS NULL AND $2 = ANY(a.candidate_employee_ids)))`
+               : ""
+           }
+         GROUP BY r.id, c.full_name, e.full_name, a.starts_at
+         ORDER BY r.created_at ASC
+         LIMIT 25`,
+        restrictedEmployeeId
+          ? [session.salonId, restrictedEmployeeId]
+          : [session.salonId],
+      ),
     ]);
 
   const employees = restrictedEmployeeId
@@ -154,6 +191,18 @@ export default async function AppointmentsPage({
       ? r.candidate_employee_ids
       : [],
   }));
+
+  const pendingReschedules: PendingRescheduleRequestItem[] =
+    rescheduleRes.rows.map((r) => ({
+      id: r.id,
+      appointmentId: r.appointment_id,
+      customerName: r.customer_name,
+      stylistName: r.stylist_name,
+      servicesSummary: r.services_summary || "Salon service",
+      currentStartsAt: new Date(r.current_starts_at).toISOString(),
+      requestedStartsAt: new Date(r.requested_starts_at).toISOString(),
+      reason: r.reason,
+    }));
 
   return (
     <div className="space-y-6">
@@ -178,13 +227,16 @@ export default async function AppointmentsPage({
         />
       ) : null}
 
+      <RescheduleRequestsPanel
+        requests={pendingReschedules}
+        timezone={session.timezone}
+      />
+
       <AppointmentsClient
         view={view}
         activeDate={activeDate}
         appointments={appointments}
         employees={employees}
-        schedules={restrictedEmployeeId ? schedules.filter((s) => s.employee_id === restrictedEmployeeId) : schedules}
-        leaves={restrictedEmployeeId ? leaves.filter((l) => l.employee_id === restrictedEmployeeId) : leaves}
         services={services}
         customers={customers}
         currencyCode={session.currencyCode}

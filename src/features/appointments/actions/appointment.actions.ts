@@ -15,6 +15,10 @@ import {
 } from "../validations/appointment.schema";
 import { wallClockToUtcMs } from "../services/availability.engine";
 import { getAvailableSlotsForDate } from "../services/availability.service";
+import {
+  resolveBookingSourceForCustomer,
+  WALK_IN_SENTINEL,
+} from "../utils/pipeline";
 
 function isExclusionViolation(err: unknown): boolean {
   return (
@@ -102,15 +106,47 @@ export async function createAppointmentAction(
   try {
     await client.query("BEGIN");
 
-    // Verify customer belongs to this tenant
-    const custRes = await client.query(
-      "SELECT id FROM public.customers WHERE id = $1 AND salon_id = $2",
-      [parsed.data.customer_id, session.salonId],
-    );
-    if (!custRes.rowCount) {
-      await client.query("ROLLBACK");
-      return { success: false, error: "Selected customer was not found." };
+    // Verify customer belongs to this tenant, or resolve/create the Walk-in Guest record
+    let resolvedCustomerId = parsed.data.customer_id;
+    let resolvedCustomerName: string | null = null;
+    if (parsed.data.customer_id === WALK_IN_SENTINEL) {
+      const existingWalkIn = await client.query<{ id: string; full_name: string }>(
+        `SELECT id, full_name FROM public.customers
+         WHERE salon_id = $1 AND lower(full_name) ~ 'walk[\\s-]*in'
+         ORDER BY created_at ASC
+         LIMIT 1`,
+        [session.salonId],
+      );
+      if (existingWalkIn.rows[0]) {
+        resolvedCustomerId = existingWalkIn.rows[0].id;
+        resolvedCustomerName = existingWalkIn.rows[0].full_name;
+      } else {
+        const createdWalkIn = await client.query<{ id: string; full_name: string }>(
+          `INSERT INTO public.customers (salon_id, full_name, phone)
+           VALUES ($1, 'Walk-in Guest', '0000000000')
+           RETURNING id, full_name`,
+          [session.salonId],
+        );
+        resolvedCustomerId = createdWalkIn.rows[0]!.id;
+        resolvedCustomerName = createdWalkIn.rows[0]!.full_name;
+      }
+    } else {
+      const custRes = await client.query<{ id: string; full_name: string }>(
+        "SELECT id, full_name FROM public.customers WHERE id = $1 AND salon_id = $2",
+        [parsed.data.customer_id, session.salonId],
+      );
+      if (!custRes.rowCount || !custRes.rows[0]) {
+        await client.query("ROLLBACK");
+        return { success: false, error: "Selected customer was not found." };
+      }
+      resolvedCustomerName = custRes.rows[0].full_name;
     }
+
+    const effectiveSource = resolveBookingSourceForCustomer({
+      customerId: parsed.data.customer_id,
+      customerName: resolvedCustomerName,
+      selectedSource: parsed.data.source,
+    });
 
     const svcRes = await client.query<{
       id: string;
@@ -140,9 +176,9 @@ export async function createAppointmentAction(
       [
         session.salonId,
         branchId,
-        parsed.data.customer_id,
+        resolvedCustomerId,
         assignedEmployeeId,
-        parsed.data.source,
+        effectiveSource,
         matchingSlot.startsAtIso,
         matchingSlot.endsAtIso,
         matchingSlot.blockedUntilIso,
@@ -181,8 +217,9 @@ export async function createAppointmentAction(
       entityType: "appointments",
       entityId: appointmentId,
       afterState: {
-        customer_id: parsed.data.customer_id,
+        customer_id: resolvedCustomerId,
         employee_id: assignedEmployeeId,
+        source: effectiveSource,
         starts_at: matchingSlot.startsAtIso,
         booked_total: bookedTotal,
       },

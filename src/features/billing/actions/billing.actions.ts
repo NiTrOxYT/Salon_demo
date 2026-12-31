@@ -472,3 +472,103 @@ export async function recordRefundAction(
     client.release();
   }
 }
+
+export async function deleteInvoiceAction(
+  invoiceId: string,
+): Promise<ActionResult> {
+  const session = await requirePermission("billing:manage");
+
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      invoiceId,
+    )
+  ) {
+    return { success: false, error: "Invalid invoice ID." };
+  }
+
+  let deletedMeta: {
+    invoice_number: string;
+    status: string;
+    total_amount: number;
+    amount_paid: number;
+    amount_refunded: number;
+  } | null = null;
+
+  const client = await getPool().connect();
+  try {
+    await client.query("BEGIN");
+
+    const invRes = await client.query<{
+      id: string;
+      invoice_number: string;
+      status: string;
+      total_amount: string;
+      amount_paid: string;
+      amount_refunded: string;
+    }>(
+      `SELECT id, invoice_number, status::text AS status, total_amount, amount_paid, amount_refunded
+       FROM public.invoices
+       WHERE id = $1 AND salon_id = $2
+       FOR UPDATE`,
+      [invoiceId, session.salonId],
+    );
+
+    const inv = invRes.rows[0];
+    if (!inv) {
+      await client.query("ROLLBACK");
+      return { success: false, error: "Invoice not found." };
+    }
+
+    deletedMeta = {
+      invoice_number: inv.invoice_number,
+      status: inv.status,
+      total_amount: Number(inv.total_amount),
+      amount_paid: Number(inv.amount_paid),
+      amount_refunded: Number(inv.amount_refunded),
+    };
+
+    // Delete restricted child records in FK-safe order; invoice_items cascade and memberships nullify
+    await client.query(
+      `DELETE FROM public.refunds WHERE invoice_id = $1 AND salon_id = $2`,
+      [invoiceId, session.salonId],
+    );
+    await client.query(
+      `DELETE FROM public.payments WHERE invoice_id = $1 AND salon_id = $2`,
+      [invoiceId, session.salonId],
+    );
+    await client.query(
+      `DELETE FROM public.commissions WHERE invoice_id = $1 AND salon_id = $2`,
+      [invoiceId, session.salonId],
+    );
+    await client.query(
+      `DELETE FROM public.invoices WHERE id = $1 AND salon_id = $2`,
+      [invoiceId, session.salonId],
+    );
+
+    await client.query("COMMIT");
+  } catch {
+    await client.query("ROLLBACK");
+    return { success: false, error: "Could not delete invoice." };
+  } finally {
+    client.release();
+  }
+
+  // Record audit log strictly after COMMIT and client release to prevent self-deadlock
+  if (deletedMeta) {
+    await recordAuditLog({
+      salonId: session.salonId,
+      actorUserId: session.userId,
+      action: "invoice.deleted",
+      entityType: "invoices",
+      entityId: invoiceId,
+      beforeState: deletedMeta,
+    });
+  }
+
+  revalidatePath("/billing");
+  revalidatePath(`/billing/invoices/${invoiceId}`);
+  revalidatePath("/dashboard");
+  revalidatePath("/reports");
+  revalidatePath("/employees");
+  return { success: true };
+}

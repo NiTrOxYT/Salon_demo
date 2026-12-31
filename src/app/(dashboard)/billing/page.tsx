@@ -33,14 +33,14 @@ export default async function BillingPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-serif text-3xl sm:text-4xl font-medium tracking-[-0.02em] text-deep-espresso leading-tight">
-          POS &amp; Billing
+      <div className="space-y-1.5">
+        <h1 className="font-display text-[clamp(2rem,3.6vw,3rem)] font-semibold leading-[0.98] tracking-[-0.035em] text-[var(--color-obsidian-espresso)]">
+          POS and billing
+          <span className="text-[var(--color-signal-terracotta)]">.</span>
         </h1>
-        <p className="mt-1 text-xs text-muted-coffee">
-          Generate GST-ready invoices from appointments or walk-ins, accept
-          split/partial payments, record refunds, and print A4 or 80mm thermal
-          receipts.
+        <p className="text-[13.5px] text-muted-coffee">
+          Track checked-in guests through checkout, collect split or partial
+          payments, and browse billed invoices with sorting and filters.
         </p>
       </div>
 
@@ -52,6 +52,7 @@ export default async function BillingPage() {
         services={services}
         defaults={defaults}
         currencyCode={session.currencyCode}
+        timezone={session.timezone}
         canManage={canManage}
       />
     </div>

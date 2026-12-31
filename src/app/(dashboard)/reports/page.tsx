@@ -22,11 +22,16 @@ export default async function ReportsPage({ searchParams }: ReportsPageProps) {
   const session = await requirePermission("reports:view");
   const params = await searchParams;
   const range = resolveDateRange(params.range, params.from, params.to);
-  const report = await getFinancialReport(session.salonId, range, {
-    employeeId: params.employee,
-    categoryId: params.category,
-    paymentMethod: params.method,
-  });
+  const report = await getFinancialReport(
+    session.salonId,
+    range,
+    {
+      employeeId: params.employee,
+      categoryId: params.category,
+      paymentMethod: params.method,
+    },
+    session.timezone,
+  );
 
   return (
     <div className="space-y-8">
