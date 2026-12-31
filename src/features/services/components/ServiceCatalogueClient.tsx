@@ -34,6 +34,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
+import { HoldToConfirmButton } from "@/components/ui/hold-to-confirm-button";
 import { EmptyState } from "@/components/shared/EmptyState";
 import type { ActionResult } from "@/types/common.types";
 
@@ -889,24 +890,14 @@ export function ServiceCatalogueClient({
             >
               Cancel
             </Button>
-            <Button
-              type="button"
-              variant="danger"
-              disabled={deletingCatBusy}
-              onClick={handleConfirmDeleteCategory}
+            <HoldToConfirmButton
+              busy={deletingCatBusy}
+              holdingLabel="Keep holding to delete…"
+              onConfirm={handleConfirmDeleteCategory}
             >
-              {deletingCatBusy ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                  Deleting…
-                </>
-              ) : (
-                <>
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  Delete category
-                </>
-              )}
-            </Button>
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              <span>{deletingCatBusy ? "Deleting…" : "Hold to delete"}</span>
+            </HoldToConfirmButton>
           </div>
         </DialogContent>
       </Dialog>

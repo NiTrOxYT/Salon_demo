@@ -51,6 +51,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input, Label } from "@/components/ui/input";
+import { HoldToConfirmButton } from "@/components/ui/hold-to-confirm-button";
 import { UiSelect, type UiSelectOption } from "@/components/ui/ui-select";
 import { EmptyState } from "@/components/shared/EmptyState";
 import type { ActionResult } from "@/types/common.types";
@@ -561,14 +562,16 @@ export function AppointmentsClient({
                   >
                     Reschedule
                   </button>
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => handleStatus(appt.id, "cancelled")}
-                    className="ml-auto inline-flex h-8 items-center rounded-[7px] px-2 text-[11.5px] font-medium text-danger hover:bg-danger-soft disabled:opacity-50 transition-colors cursor-pointer"
+                  <HoldToConfirmButton
+                    size="sm"
+                    variant="subtle"
+                    busy={isBusy}
+                    holdingLabel="Hold to cancel…"
+                    onConfirm={() => handleStatus(appt.id, "cancelled")}
+                    className="ml-auto h-8"
                   >
-                    Cancel
-                  </button>
+                    Hold to cancel
+                  </HoldToConfirmButton>
                 </div>
               </>
             ) : (
@@ -640,45 +643,47 @@ export function AppointmentsClient({
               </Link>
             ) : (
               <>
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => {
-                    setDetailTarget(null);
-                    openReschedule(appt);
-                  }}
-                  className={`inline-flex h-7 items-center rounded-[7px] border px-2.5 text-[11.5px] font-medium disabled:opacity-50 transition-colors cursor-pointer ${
-                    dark
-                      ? "border-warm-white/18 text-soft-oat/85 hover:bg-warm-white/10"
-                      : "border-[var(--color-obsidian-espresso)]/14 bg-warm-white text-muted-coffee hover:text-[var(--color-obsidian-espresso)]"
-                  }`}
+                {appt.status === "confirmed" ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => {
+                        setDetailTarget(null);
+                        openReschedule(appt);
+                      }}
+                      className={`inline-flex h-7 items-center rounded-[7px] border px-2.5 text-[11.5px] font-medium disabled:opacity-50 transition-colors cursor-pointer ${
+                        dark
+                          ? "border-warm-white/18 text-soft-oat/85 hover:bg-warm-white/10"
+                          : "border-[var(--color-obsidian-espresso)]/14 bg-warm-white text-muted-coffee hover:text-[var(--color-obsidian-espresso)]"
+                      }`}
+                    >
+                      Reschedule
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => handleStatus(appt.id, "no_show")}
+                      className={`inline-flex h-7 items-center rounded-[7px] px-2 text-[11.5px] font-medium disabled:opacity-50 transition-colors cursor-pointer ${
+                        dark
+                          ? "text-soft-oat/65 hover:text-warm-white"
+                          : "text-muted-coffee hover:text-[var(--color-obsidian-espresso)]"
+                      }`}
+                    >
+                      No show
+                    </button>
+                  </>
+                ) : null}
+                <HoldToConfirmButton
+                  size="sm"
+                  variant="subtle"
+                  busy={isBusy}
+                  holdingLabel="Hold to cancel…"
+                  onConfirm={() => handleStatus(appt.id, "cancelled")}
+                  className="ml-auto"
                 >
-                  Reschedule
-                </button>
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => handleStatus(appt.id, "no_show")}
-                  className={`inline-flex h-7 items-center rounded-[7px] px-2 text-[11.5px] font-medium disabled:opacity-50 transition-colors cursor-pointer ${
-                    dark
-                      ? "text-soft-oat/65 hover:text-warm-white"
-                      : "text-muted-coffee hover:text-[var(--color-obsidian-espresso)]"
-                  }`}
-                >
-                  No show
-                </button>
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => handleStatus(appt.id, "cancelled")}
-                  className={`ml-auto inline-flex h-7 items-center rounded-[7px] px-2 text-[11.5px] font-medium disabled:opacity-50 transition-colors cursor-pointer ${
-                    dark
-                      ? "text-[#F6B4A8] hover:bg-warm-white/10"
-                      : "text-danger hover:bg-danger-soft"
-                  }`}
-                >
-                  Cancel
-                </button>
+                  Hold to cancel
+                </HoldToConfirmButton>
               </>
             )}
           </div>

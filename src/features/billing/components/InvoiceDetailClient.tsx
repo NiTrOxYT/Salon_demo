@@ -28,6 +28,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/input";
+import { HoldToConfirmButton } from "@/components/ui/hold-to-confirm-button";
 import type { ActionResult } from "@/types/common.types";
 
 const initialResult: ActionResult = { success: false };
@@ -461,24 +462,14 @@ export function InvoiceDetailClient({
             >
               Cancel
             </Button>
-            <Button
-              type="button"
-              variant="danger"
-              disabled={deleting}
-              onClick={handleDeleteInvoice}
+            <HoldToConfirmButton
+              busy={deleting}
+              holdingLabel="Keep holding to delete…"
+              onConfirm={handleDeleteInvoice}
             >
-              {deleting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                  Deleting…
-                </>
-              ) : (
-                <>
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  Delete bill
-                </>
-              )}
-            </Button>
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              <span>{deleting ? "Deleting…" : "Hold to delete"}</span>
+            </HoldToConfirmButton>
           </div>
         </DialogContent>
       </Dialog>

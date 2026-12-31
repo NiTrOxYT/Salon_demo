@@ -17,6 +17,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input, Label, Textarea } from "@/components/ui/input";
+import { HoldToConfirmButton } from "@/components/ui/hold-to-confirm-button";
 
 interface SlotItem {
   startsAtIso: string;
@@ -136,15 +137,16 @@ export function CustomerRescheduleButton({
           <Clock className="h-3 w-3" aria-hidden="true" />
           Reschedule pending: {requestedLabel}
         </span>
-        <button
-          type="button"
-          disabled={cancelling}
-          onClick={handleCancelRequest}
-          className="inline-flex items-center gap-1 font-medium text-muted-coffee hover:text-danger transition-colors cursor-pointer disabled:opacity-50"
+        <HoldToConfirmButton
+          size="sm"
+          variant="subtle"
+          busy={cancelling}
+          holdingLabel="Keep holding…"
+          onConfirm={handleCancelRequest}
         >
           <X className="h-3 w-3" aria-hidden="true" />
-          {cancelling ? "Cancelling…" : "Cancel request"}
-        </button>
+          <span>{cancelling ? "Cancelling…" : "Hold to cancel"}</span>
+        </HoldToConfirmButton>
       </div>
     );
   }

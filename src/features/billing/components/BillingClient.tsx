@@ -43,6 +43,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
+import { HoldToConfirmButton } from "@/components/ui/hold-to-confirm-button";
 import { EmptyState } from "@/components/shared/EmptyState";
 
 const STATUS_BADGE: Record<
@@ -1046,24 +1047,14 @@ export function BillingClient({
             >
               Cancel
             </Button>
-            <Button
-              type="button"
-              variant="danger"
-              disabled={deleting}
-              onClick={handleConfirmDelete}
+            <HoldToConfirmButton
+              busy={deleting}
+              holdingLabel="Keep holding to delete…"
+              onConfirm={handleConfirmDelete}
             >
-              {deleting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                  Deleting…
-                </>
-              ) : (
-                <>
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  Delete bill
-                </>
-              )}
-            </Button>
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              <span>{deleting ? "Deleting…" : "Hold to delete"}</span>
+            </HoldToConfirmButton>
           </div>
         </DialogContent>
       </Dialog>
